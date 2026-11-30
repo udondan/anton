@@ -1,6 +1,8 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first: its rules for setup, tests and commits apply to agents too.
+
+@CONTRIBUTING.md
 
 ## What this is
 
@@ -11,73 +13,23 @@ monitoring of children's learning. It ships three interfaces sharing the same SD
 - **CLI** — `anton` executable (global install or `npx`)
 - **MCP server** — started via `anton mcp`, exposes all 24 tools over stdio
 
-## Build & test
+## Build, CI and releases
 
-```bash
-mise run install           # install dependencies
-mise run build             # tsc → dist/
-mise run dev               # tsc --watch
-mise run test              # run all tests (vitest)
-mise run test:coverage     # run all tests with coverage (100 % required)
-mise run test:watch        # vitest in watch mode
-bun run test test/sdk.test.ts   # run a single test file
+The Docker image runs as the `node` user (UID 1000); its `~/.config/anton` (config file, session
+cache, local assignments) is `/home/node/.config/anton`, where users mount a volume. The publish
+workflow pushes it for amd64 and arm64 with the tags `x.y.z`, `x.y`, `x` and `latest`, using an
+access token from the GitHub environment `docker-hub` (`DOCKERHUB_USERNAME` variable,
+`DOCKERHUB_TOKEN` secret).
 
-# Docker image
-mise run docker-build                # docker build -t udondan/anton . (compiles dist/ first)
-mise run docker-register [profile]   # add to a Docker MCP Toolkit profile (default: anton)
-mise run docker                      # both
-```
-
-The local `udondan/anton:latest` takes the place of the public image, so the Docker MCP Toolkit
-runs the local build. `docker pull udondan/anton` switches back.
-
-Releases (`publish.yml`) publish the npm package and push the Docker image `udondan/anton` (amd64
-and arm64, tags `x.y.z`, `x.y`, `x`, `latest`, signed with cosign) with an access token from the
-GitHub environment `docker-hub` (`DOCKERHUB_USERNAME` variable, `DOCKERHUB_TOKEN` secret). The
-image runs as the `node` user (UID 1000); its `~/.config/anton` (config file, session cache, local
-assignments) is `/home/node/.config/anton`, where users mount a volume.
-
-The unit tests in `test/unit/` (plus `test/client.test.ts`, `test/config-file.test.ts`) run offline
-with mocked HTTP and must cover every line, branch and function of `src/` on their own — the
-coverage threshold is 100 % and Codecov requires 100 % for project and patch. Every new or changed
-line needs a unit test.
-
-The live tests (`sdk`, `integration`, `mcp`, `cli`) hit the real anton.app API and only run when
-`ANTON_LOGIN_CODE` is set; without it vitest skips them:
-
-```bash
-ANTON_LOGIN_CODE=YOUR-CODE mise run test
-```
-
-**Tests expect `dist/` to exist — always `mise run build` first.**
-
-CI also runs qlty (config in `.qlty/qlty.toml`). Both must stay clean; pull requests fail on new code smells:
-
-```bash
-qlty check --all    # plugins: radarlint-js, trivy (config, secrets), gitleaks, trufflehog
-qlty smells --all   # complexity, duplication, too many parameters
-```
+The workflows install Node.js and Bun with `jdx/mise-action` from `mise.toml` (tool cache on in
+`test.yml`, off in `publish.yml`). Every job in `test.yml` except `required` waits for the `Queue`
+job and fails if it failed. The `docker` job only runs on pull requests and only if `test`
+passed. `anton mcp` starts without credentials and signs in on the first tool call, so that job
+lists the tools and checks that a tool call reports the missing credentials. `actions`
+(actionlint, zizmor), `qlty` and `mcp-registry` (validates `server.json`) always run.
 
 Vulnerable dependencies don't fail pull requests: `dependency-submission.yml` submits `bun.lock`
-to GitHub's dependency graph on every change on main, and Dependabot reports them as alerts.
-
-### CI
-
-Node.js and Bun versions are pinned only in `mise.toml` (Node on the same major as the Docker
-base image, Bun on the version of the Bun image in the `Dockerfile`); the workflows install them
-with `jdx/mise-action` (tool cache on in `test.yml`, off in `publish.yml`). Every job in `test.yml`
-except `required` waits for boarding-gate (job `Queue`, one run at a time because the live tests
-share one anton.app account) and fails if it failed: while another run holds the turn, the branch
-likely needs a rebase anyway, so nothing runs in parallel. Pull requests from forks skip the wait
-and run only the offline tests. On pull requests the `changes` job (`dorny/paths-filter`) decides
-whether the tests run; when the code or the build starts depending on another file, add it to that
-filter, or the tests silently skip. `docker` only runs on pull requests and only if `test`
-passed; it builds the image and runs the CLI in it without network, so it never reaches anton.app
-(`anton mcp` starts without credentials and signs in on the first tool call, so the job lists the
-tools and checks that a tool call reports the missing credentials).
-`test` also lints the tool descriptions of the MCP server with `bun run lint:tools` (mcp-tdqs,
-the deterministic checks of Glama's Tool Definition Quality Score); warnings fail it.
-`actions` (actionlint, zizmor) and `qlty` always run.
+to GitHub's dependency graph when it changes on main, and Dependabot reports them as alerts.
 
 ## Configuration
 
@@ -94,7 +46,13 @@ export ANTON_GROUP='MyFamily'
 
 # Optional: custom assignments file (default: ~/.config/anton/assignments.json)
 export ANTON_ASSIGNMENTS_FILE='/path/to/assignments.json'
+
+# Optional: turn off the CLI session cache (~/.config/anton/session.json)
+export ANTON_NO_SESSION_CACHE=1
 ```
+
+The same keys can be set in `~/.config/anton/config` (KEY=VALUE), which is refused when it is
+group/world-accessible. Environment variables win.
 
 ## Architecture
 
