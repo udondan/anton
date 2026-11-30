@@ -64,6 +64,7 @@ Zusätzlich gibt es einen [Agent Skill](#agent-skill-für-ki-assistenten), der K
   - [Docker MCP Toolkit](#docker-mcp-toolkit)
   - [Anwendungsbeispiele mit Claude](#anwendungsbeispiele-mit-claude)
   - [Verfügbare MCP-Tools](#verfügbare-mcp-tools)
+- [Sicherheit und Mitwirken](#sicherheit-und-mitwirken)
 - [Lizenz](#lizenz)
 - [Disclaimer](#disclaimer)
 
@@ -645,6 +646,10 @@ Claude liest für jedes Kind den bisherigen Verlauf, prüft mit `check_assignmen
 | `delete_assignment`           | Lokale Aufgabe löschen                                      |
 
 ---
+
+## Sicherheit und Mitwirken
+
+Sicherheitslücken bitte vertraulich melden, wie in [SECURITY.md](https://github.com/udondan/anton/blob/main/SECURITY.md) beschrieben. Wie Setup, Tests und Commits funktionieren, steht in [CONTRIBUTING.md](https://github.com/udondan/anton/blob/main/CONTRIBUTING.md).
 
 ## Lizenz
 
