@@ -76,6 +76,11 @@ On pull requests, the `changes` job of `.github/workflows/test.yml` decides whet
 at all. When the code or the build starts to depend on another file, add it to that filter, or
 the tests are skipped.
 
+CodeQL (`.github/workflows/codeql.yml`) runs from the Test workflow, one analysis per language,
+each only when its `codeql-<language>` filter matches. The `required` job covers it: a skipped
+analysis passes, and an analysis fails on an alert of severity `error` or of security severity
+high or above.
+
 ## Docker
 
 ```sh
