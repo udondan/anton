@@ -41,6 +41,9 @@ exclude_patterns = [
   "**/testdata/**",
   "**/vendor/**",
   "**/.claude/**",
+  # release-please generates this: duplicate section headings per release and
+  # its own blank-line and wrapping style. Not ours to lint.
+  "CHANGELOG.md",
 ]
 
 test_patterns = [
@@ -83,6 +86,42 @@ name = "trufflehog"
 [[plugin]]
 name = "hadolint"
 
+# YAML lint for the workflows and other YAML. Stylistic rules prettier already
+# owns are turned off below instead of in a separate .yamllint.yml.
+[[plugin]]
+name = "yamllint"
+
+# Markdown lint for the docs and the README.
+[[plugin]]
+name = "markdownlint"
+
+# Standalone shell scripts in scripts/ and .github/scripts/. actionlint only
+# covers the `run:` blocks of the workflows.
+[[plugin]]
+name = "shellcheck"
+
+[[plugin]]
+name = "shfmt"
+
+# The scripts indent with two spaces; shfmt defaults to tabs. qlty runs the
+# formatter from a sandbox where it can't find an .editorconfig, so the width
+# is pinned on the command line instead.
+[plugins.definitions.shfmt.drivers.format]
+script = "shfmt -w -s -i 2 ${target}"
+
+# TypeScript/JavaScript lint. Replaces the external eslint (bun run lint).
+[[plugin]]
+name = "oxc"
+
+# Formatting for the TypeScript/JavaScript/JSON sources, configured by
+# .prettierrc.json. Markdown and YAML are owned by markdownlint and yamllint
+# here (the `format` script only runs prettier over src/ and test/), so
+# .prettierignore keeps prettier off the file types it doesn't format in this repo.
+[[plugin]]
+name = "prettier"
+package_file = "package.json"
+package_filters = ["prettier"]
+
 # The Docker MCP Toolkit expects exactly these label keys (com.docker.desktop.mcp*).
 [[triage]]
 match.rules = ["hadolint:DL3048"]
@@ -107,4 +146,38 @@ set.ignored = true
 [[triage]]
 match.rules = ["radarlint-js:typescript:S3696"]
 match.file_patterns = ["test/config-file.test.ts"]
+set.ignored = true
+
+# The Markdown and the workflow YAML are hand-wrapped (prettier only formats
+# src/ and test/ here). Line length is a prose/formatting choice, not a defect.
+[[triage]]
+match.rules = ["markdownlint:MD013", "yamllint:line-length"]
+set.ignored = true
+
+# The README stacks two GitHub alert blockquotes ([!IMPORTANT] then [!WARNING]);
+# the blank line between them is required for them to render as separate boxes.
+[[triage]]
+match.rules = ["markdownlint:MD028"]
+match.file_patterns = ["README.md"]
+set.ignored = true
+
+# "Installation" appears once at the top level and once under "## SDK". They are
+# at different nesting levels, so the repeat is intended.
+[[triage]]
+match.rules = ["markdownlint:MD024"]
+match.file_patterns = ["README.md"]
+set.ignored = true
+
+# The workflows write inline comments with a single leading space, including the
+# `uses: …@sha # vX.Y.Z` tags GitHub's own docs use. yamllint wants two; it is a
+# style choice the repo makes consistently.
+[[triage]]
+match.rules = ["yamllint:comments"]
+set.ignored = true
+
+# `on:` is the GitHub Actions trigger key. yamllint reads it as the boolean
+# `on` and asks for `true`/`false`.
+[[triage]]
+match.rules = ["yamllint:truthy"]
+match.file_patterns = [".github/workflows/*.yml", ".github/workflows/*.yaml"]
 set.ignored = true

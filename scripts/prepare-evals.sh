@@ -13,14 +13,14 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-if [[ -z "${ANTON_CHILD_LEA:-}" || -z "${ANTON_CHILD_LUKE:-}" || -z "${ANTON_SKILL_TEST_GROUP:-}" ]]; then
+if [[ -z ${ANTON_CHILD_LEA:-} || -z ${ANTON_CHILD_LUKE:-} || -z ${ANTON_SKILL_TEST_GROUP:-} ]]; then
   echo "Error: ANTON_CHILD_LEA, ANTON_CHILD_LUKE and ANTON_SKILL_TEST_GROUP must be set." >&2
   exit 1
 fi
 
 replace_in_file() {
   local file="$1"
-  if [[ -f "$file" ]]; then
+  if [[ -f $file ]]; then
     python3 - "$file" "$ANTON_CHILD_LEA" "$ANTON_CHILD_LUKE" "$ANTON_SKILL_TEST_GROUP" <<'PY'
 import pathlib
 import re

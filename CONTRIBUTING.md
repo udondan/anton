@@ -11,8 +11,8 @@ Bun on the version of the Bun image there.
 mise install
 mise run install         # bun install
 mise run build           # compile src/ to dist/
-mise run lint            # ESLint over src/ and test/
-mise run lint:fix        # ESLint with --fix
+mise run lint            # oxlint over src/ and test/
+mise run lint:fix        # oxlint with --fix
 mise run format          # Prettier over src/ and test/
 mise run test            # all tests
 mise run test:coverage   # all tests with coverage
@@ -23,8 +23,9 @@ mise run test:coverage   # all tests with coverage
 first. CI fails on its warnings.
 
 CI also runs [qlty](https://docs.qlty.sh/cli/quickstart) with the plugins of `.qlty/qlty.toml`
-(radarlint-js, trivy, gitleaks, trufflehog and hadolint) and fails a pull request on new code
-smells against `main`. With qlty installed, check that locally:
+(radarlint-js, trivy, gitleaks, trufflehog, hadolint, yamllint, markdownlint, shellcheck, shfmt,
+oxc and prettier) and fails a pull request on new code smells against `main`. With qlty installed,
+check that locally:
 
 ```sh
 qlty check --all

@@ -1,0 +1,6 @@
+# Prettier formats the TypeScript/JavaScript/JSON sources only. Markdown is
+# owned by markdownlint, YAML by yamllint, so they keep the repo's own style
+# (double-quoted YAML, hand-wrapped Markdown) instead of prettier's.
+*.md
+*.yml
+*.yaml

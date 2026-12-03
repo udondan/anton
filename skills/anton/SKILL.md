@@ -62,7 +62,7 @@ Set credentials via a config file **or** environment variables — env vars take
 
 Store credentials permanently in `~/.config/anton/config` (mode `0600`):
 
-```
+```ini
 # ~/.config/anton/config
 ANTON_LOGIN_CODE=ABCD-1234
 ANTON_GROUP=Family
