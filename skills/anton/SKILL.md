@@ -19,15 +19,18 @@ description: >
 anton <command> [options]
 ```
 
-The `anton` CLI should be installed globally for best performance — `npx` adds noticeable latency when running many commands per session:
+The `anton` CLI should be installed globally for best performance — `npx` adds noticeable latency
+when running many commands per session:
 
 ```bash
 npm install -g @udondan/anton
 ```
 
-If the `anton` command is not found, suggest the global install above. As a one-off fallback without installing, `npx @udondan/anton <command>` works but is slower.
+If the `anton` command is not found, suggest the global install above. As a one-off fallback without
+installing, `npx @udondan/anton <command>` works but is slower.
 
-Without Node.js, the Docker image `udondan/anton` runs the same CLI. The volume keeps the session cache and local assignments between runs:
+Without Node.js, the Docker image `udondan/anton` runs the same CLI. The volume keeps the session
+cache and local assignments between runs:
 
 ```bash
 docker run --rm -e ANTON_LOGIN_CODE -e ANTON_GROUP -v anton:/home/node/.config/anton udondan/anton <command>
@@ -87,7 +90,8 @@ export ANTON_LOGIN_CODE='ABCD-1234'
 anton status
 ```
 
-If auth fails after a long session or you see `401`/`unauthorized` errors, the cached session may be stale — rerun with `--no-cache` to force a fresh login.
+If auth fails after a long session or you see `401`/`unauthorized` errors, the cached session may be
+stale — rerun with `--no-cache` to force a fresh login.
 
 ---
 
@@ -107,7 +111,8 @@ anton --group "Family B" progress Lea
 anton --no-cache status
 ```
 
-`--group` selects which family group to operate on — it is not the child name. Omit it when the parent belongs to only one group.
+`--group` selects which family group to operate on — it is not the child name. Omit it when the
+parent belongs to only one group.
 
 ---
 
@@ -166,7 +171,9 @@ anton pins --week 2025-06-16
 anton pins --child Lea
 ```
 
-> **Note:** `anton pins` may return `null` for block titles and block puids when querying future weeks. If you need the puid after pinning, use the `blockPuid` from the `pin` command's response directly — don't rely on a follow-up `pins` call to retrieve it.
+> **Note:** `anton pins` may return `null` for block titles and block puids when querying future
+> weeks. If you need the puid after pinning, use the `blockPuid` from the `pin` command's response
+> directly — don't rely on a follow-up `pins` call to retrieve it.
 
 #### `pin <project>`
 
@@ -181,9 +188,12 @@ Assign a lesson block to the group or a specific child.
 | `--week <date>`         | Week start date (`YYYY-MM-DD` Monday, default: current week) |
 | `--child <name>`        | Child name to assign to (default: whole group)               |
 
-Identify the block with either `--topic-index` or `--topic-title`, and either `--block-index` or `--block-title`. Get topic/block indices from `anton topics` and `anton blocks`.
+Identify the block with either `--topic-index` or `--topic-title`, and either `--block-index` or
+`--block-title`. Get topic/block indices from `anton topics` and `anton blocks`.
 
-> **Warning:** `--block-title` (and `--block-index`) always require a topic selector (`--topic-index` or `--topic-title`). The CLI will error if you omit the topic. Always specify the topic first.
+> **Warning:** `--block-title` (and `--block-index`) always require a topic selector
+> (`--topic-index` or `--topic-title`). The CLI will error if you omit the topic. Always specify the
+> topic first.
 
 ```bash
 # Assign to whole group by topic index + block index
@@ -198,7 +208,8 @@ anton pin c-mat-4 --topic-index 6 --block-index 0 --week 2025-06-23
 
 #### `unpin <blockPuid> <weekStartAt>`
 
-Remove a pinned block. `blockPuid` is the block's puid (e.g. `c-mat-4/ro9ajj`), `weekStartAt` is the Monday date string.
+Remove a pinned block. `blockPuid` is the block's puid (e.g. `c-mat-4/ro9ajj`), `weekStartAt` is the
+Monday date string.
 
 | Option                  | Description                                               |
 | ----------------------- | --------------------------------------------------------- |
@@ -252,7 +263,8 @@ anton blocks c-mat-4 --topic-title "Brüche"
 
 #### `plan <project>`
 
-Full topic → block → level hierarchy for a course. Can be a large response — prefer `topics` + `blocks` for targeted lookups.
+Full topic → block → level hierarchy for a course. Can be a large response — prefer `topics` +
+`blocks` for targeted lookups.
 
 ```bash
 anton plan c-mat-4
@@ -300,7 +312,8 @@ anton events Luke --since 2025-06-01
 
 #### `level-progress <levelPuid> <child>`
 
-Detailed per-level performance for a child via the reviewReport API. `levelPuid` comes from a `finishLevel` event's `puid` field.
+Detailed per-level performance for a child via the reviewReport API. `levelPuid` comes from a
+`finishLevel` event's `puid` field.
 
 ```bash
 anton level-progress c-mat-4/pr7gkb Lea
@@ -462,7 +475,8 @@ anton compare | jq '.children[] | {name: .childName, levels: .levelsCompleted, a
 
 ### Local Assignments
 
-These commands manage a local JSON store at `~/.config/anton/assignments.json` (or the path in `ANTON_ASSIGNMENTS_FILE`). They don't require API auth.
+These commands manage a local JSON store at `~/.config/anton/assignments.json` (or the path in
+`ANTON_ASSIGNMENTS_FILE`). They don't require API auth.
 
 #### `assignments`
 
@@ -533,13 +547,16 @@ Used with `--subject` in `plans` and `subjects`, and as the prefix of `project` 
 | `lat`    | Latin                            |
 | `fra`    | French                           |
 
-Project IDs follow the pattern `c-{subject}-{grade}`, e.g. `c-mat-4` = Mathematics Grade 4, `c-eng-3` = English Grade 3.
+Project IDs follow the pattern `c-{subject}-{grade}`, e.g. `c-mat-4` = Mathematics Grade 4,
+`c-eng-3` = English Grade 3.
 
 ---
 
 ## Discovering Valid IDs
 
-All IDs used in commands (`project`, `blockPuid`, `topicIndex`, `blockIndex`, `fileId`) must be looked up from the API — they are not guessable beyond the subject/grade pattern. Here is how to find each one.
+All IDs used in commands (`project`, `blockPuid`, `topicIndex`, `blockIndex`, `fileId`) must be
+looked up from the API — they are not guessable beyond the subject/grade pattern. Here is how to
+find each one.
 
 ### Project ID (`c-mat-4`, `c-eng-3`, …)
 
@@ -551,11 +568,13 @@ anton plans
 anton plans --subject mat --grade 4
 ```
 
-Each result contains an `id` field — that is the project ID to use in `topics`, `blocks`, `plan`, and `pin`.
+Each result contains an `id` field — that is the project ID to use in `topics`, `blocks`, `plan`,
+and `pin`.
 
 ### Topic index
 
-Topic indices are 0-based positions within a course's topic list. They are not stored anywhere — you derive them at query time:
+Topic indices are 0-based positions within a course's topic list. They are not stored anywhere — you
+derive them at query time:
 
 ```bash
 anton topics c-mat-4 | jq '.topics[] | {index: .index, title: .title}'
@@ -603,7 +622,8 @@ anton blocks c-mat-4 --topic-index 6 | jq '.blocks[] | {block: .title, levels: [
 
 Example fileId: `level/c-mat-4/topic-06-schriftliche-division/block-01-schriftliche-division-kennenlernen/level-01`
 
-Pass this directly to `anton lesson <fileId>` to fetch the lesson content, or to `anton assign <child> <fileId>` to create a local assignment.
+Pass this directly to `anton lesson <fileId>` to fetch the lesson content, or to `anton assign
+<child> <fileId>` to create a local assignment.
 
 ---
 
@@ -672,7 +692,10 @@ anton compare
 
 ### Plan next week's pins per child
 
-This workflow determines what to assign next based on each child's actual history — their active grade level, recent accuracy, and what's already been completed or partially done. Run it once per child, then optionally assign a shared block to the whole group if both children are at a similar point.
+This workflow determines what to assign next based on each child's actual history — their active
+grade level, recent accuracy, and what's already been completed or partially done. Run it once per
+child, then optionally assign a shared block to the whole group if both children are at a similar
+point.
 
 #### Step 1 — Gather each child's current state
 
@@ -707,11 +730,13 @@ Use this decision logic based on `averageAccuracy` across recent sessions in a s
 | 0.80 – 0.89 | Stay at current grade or try the next block in the same topic |
 | ≥ 0.90      | Ready to advance — move to next topic or next grade level     |
 
-The `trend` field reinforces this: an `improving` trend with accuracy 0.75 is a better sign than a `stable` trend at 0.85.
+The `trend` field reinforces this: an `improving` trend with accuracy 0.75 is a better sign than a
+`stable` trend at 0.85.
 
 Also check the `completion` output from the previous week:
 
-- `completionRate < 0.5` on a block → child struggled or ran out of time; re-pin it or pin an easier block in the same topic
+- `completionRate < 0.5` on a block → child struggled or ran out of time; re-pin it or pin an easier
+  block in the same topic
 - `completionRate = 1` with high scores → ready to move forward
 - Block not started at all → consider whether it was too hard, or just not attempted; re-pin or replace
 
@@ -733,7 +758,8 @@ anton completion Lea | jq '.assignments[] | select(.blockPuid | startswith("c-ma
 anton blocks c-mat-4 --topic-index 7 | jq '.blocks[] | {index: .index, title: .title}'
 ```
 
-Pick the **first block in the next topic they haven't completed**, or the **partially completed block** from the previous week if `completionRate > 0` and `< 1`.
+Pick the **first block in the next topic they haven't completed**, or the **partially completed
+block** from the previous week if `completionRate > 0` and `< 1`.
 
 #### Step 4 — Pin per child, then evaluate a shared group pin
 
@@ -746,7 +772,9 @@ anton pin c-natdeu-2 --topic-index 3 --block-index 1 --child Luke
 anton pin c-mat-4 --topic-index 7 --block-index 2
 ```
 
-Use `--child` for differentiated assignments. Omit `--child` only when the block is genuinely appropriate for every child in the group — a shared pin appears for all children but each child's completion is tracked individually.
+Use `--child` for differentiated assignments. Omit `--child` only when the block is genuinely
+appropriate for every child in the group — a shared pin appears for all children but each child's
+completion is tracked individually.
 
 #### Step 5 — Verify and check back
 
@@ -794,7 +822,14 @@ anton --group "Family A" children
 
 ## Notes
 
-- **Session cache**: The CLI caches the session at `~/.config/anton/session.json` to skip login on repeat calls. Group info has a 10-minute TTL and is refreshed transparently. Use `--no-cache` if you hit auth errors.
-- **Child names**: Commands accepting `<child>` resolve by display name (case-insensitive). Use `anton children` to see exact names. Child names are distinct from group names — a group may be named "Family" while children inside it are named "Lea" and "Luke". Always quote names containing spaces or special characters (e.g. `"Klasse 5e Lea<3"`).
-- **Week dates**: Always a Monday in `YYYY-MM-DD` format. If you're not sure which Monday, use `anton weekly <child>` without `--week` to get the current week.
-- **No official API**: The underlying anton.app API is unofficial and may change without notice. Restart with `--no-cache` if unexpected errors occur after a package update.
+- **Session cache**: The CLI caches the session at `~/.config/anton/session.json` to skip login on
+  repeat calls. Group info has a 10-minute TTL and is refreshed transparently. Use `--no-cache` if
+  you hit auth errors.
+- **Child names**: Commands accepting `<child>` resolve by display name (case-insensitive). Use
+  `anton children` to see exact names. Child names are distinct from group names — a group may be
+  named "Family" while children inside it are named "Lea" and "Luke". Always quote names containing
+  spaces or special characters (e.g. `"Klasse 5e Lea<3"`).
+- **Week dates**: Always a Monday in `YYYY-MM-DD` format. If you're not sure which Monday, use
+  `anton weekly <child>` without `--week` to get the current week.
+- **No official API**: The underlying anton.app API is unofficial and may change without notice.
+  Restart with `--no-cache` if unexpected errors occur after a package update.

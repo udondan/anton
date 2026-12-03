@@ -41,9 +41,6 @@ exclude_patterns = [
   "**/testdata/**",
   "**/vendor/**",
   "**/.claude/**",
-  # release-please generates this: duplicate section headings per release and
-  # its own blank-line and wrapping style. Not ours to lint.
-  "CHANGELOG.md",
 ]
 
 test_patterns = [
@@ -122,6 +119,12 @@ name = "prettier"
 package_file = "package.json"
 package_filters = ["prettier"]
 
+# release-please generates the CHANGELOG with duplicate section headings per
+# release and its own blank-line and wrapping style, so markdownlint skips it.
+[[exclude]]
+plugins = ["markdownlint"]
+file_patterns = ["CHANGELOG.md"]
+
 # The Docker MCP Toolkit expects exactly these label keys (com.docker.desktop.mcp*).
 [[triage]]
 match.rules = ["hadolint:DL3048"]
@@ -148,24 +151,10 @@ match.rules = ["radarlint-js:typescript:S3696"]
 match.file_patterns = ["test/config-file.test.ts"]
 set.ignored = true
 
-# The Markdown and the workflow YAML are hand-wrapped (prettier only formats
-# src/ and test/ here). Line length is a prose/formatting choice, not a defect.
+# The workflow YAML is hand-wrapped; prettier only formats src/ and test/ here.
+# Line length is a formatting choice, not a defect.
 [[triage]]
-match.rules = ["markdownlint:MD013", "yamllint:line-length"]
-set.ignored = true
-
-# The README stacks two GitHub alert blockquotes ([!IMPORTANT] then [!WARNING]);
-# the blank line between them is required for them to render as separate boxes.
-[[triage]]
-match.rules = ["markdownlint:MD028"]
-match.file_patterns = ["README.md"]
-set.ignored = true
-
-# "Installation" appears once at the top level and once under "## SDK". They are
-# at different nesting levels, so the repeat is intended.
-[[triage]]
-match.rules = ["markdownlint:MD024"]
-match.file_patterns = ["README.md"]
+match.rules = ["yamllint:line-length"]
 set.ignored = true
 
 # The workflows write inline comments with a single leading space, including the
