@@ -85,7 +85,7 @@ jobs:
               - bun.lock
               - mise.toml
               - tsconfig*.json
-              - eslint.config.js
+              - .oxlintrc.json
               - .prettierrc.json
               - vitest.config.ts
               - Dockerfile

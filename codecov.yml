@@ -1,3 +1,4 @@
+---
 codecov:
   # The Coverage job of the Test workflow waits for the Codecov checks, so
   # Codecov must not wait for the other checks in turn.

@@ -26,8 +26,8 @@ upload_processed() {
   for _ in $(seq 30); do
     status=$(gh api "repos/$GITHUB_REPOSITORY/code-scanning/sarifs/$SARIF_ID" --jq .processing_status) || return 1
     case "$status" in
-      complete) return 0 ;;
-      failed) return 1 ;;
+    complete) return 0 ;;
+    failed) return 1 ;;
     esac
     sleep 10
   done
@@ -76,7 +76,7 @@ blocking_results() {
   ' "${files[@]}"
 }
 
-if [[ -n "${SARIF_ID:-}" ]] && upload_processed && blocking=$(blocking_alerts); then
+if [[ -n ${SARIF_ID:-} ]] && upload_processed && blocking=$(blocking_alerts); then
   source="open alerts on GitHub"
 else
   echo "Checking the SARIF files: the alerts of this analysis on GitHub can't be read."
@@ -84,7 +84,7 @@ else
   source="results of the analysis"
 fi
 
-if [[ -n "$blocking" ]]; then
+if [[ -n $blocking ]]; then
   echo "CodeQL found alerts that block the merge ($source):"
   echo "$blocking"
   echo "Fix them, or dismiss a false positive on GitHub with its reason."
