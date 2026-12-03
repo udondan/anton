@@ -2,7 +2,8 @@
 
 Instructions for coding agents. `CLAUDE.md` is a symlink to this file.
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before you change anything: its rules for setup, tests and commits apply to agents too.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before you change anything: its rules for setup, tests and
+commits apply to agents too.
 
 ## What this is
 
@@ -81,24 +82,35 @@ src/
 **Data flow**: CLI/MCP → `Anton` class → `client.ts` (HTTP) / pure modules (`analysis.ts`,
 `activity.ts`, `group-select.ts`, `plan-lookup.ts`)
 
-**Multi-group support**: A parent can belong to multiple groups. `connect()` discovers all group codes from `isGroupMember` events and fetches all groups in parallel. The `Anton` class stores `allGroups: GroupInfo[]`. Group selection priority: explicit `groupName` param per method > `AntonConfig.groupName` (set from `ANTON_GROUP` env var by CLI/MCP) > first group (index 0).
+**Multi-group support**: A parent can belong to multiple groups. `connect()` discovers all group
+codes from `isGroupMember` events and fetches all groups in parallel. The `Anton` class stores
+`allGroups: GroupInfo[]`. Group selection priority: explicit `groupName` param per method >
+`AntonConfig.groupName` (set from `ANTON_GROUP` env var by CLI/MCP) > first group (index 0).
 
-**Session cache** lives only in `program.ts` + `session-cache.ts`. The `Anton` class has two entry points for authentication:
+**Session cache** lives only in `program.ts` + `session-cache.ts`. The `Anton` class has two entry
+points for authentication:
 
 - `connect()` — full login (SDK, MCP)
 - `connectFromCache(session, groupCodes, groups?)` — zero or N API calls (CLI only)
 
-The two-layer cache: session is kept until an auth error; groups has a 10-minute TTL and all groups are re-fetched transparently without re-logging in. Cache migrates from old single-`groupInfo` format automatically.
+The two-layer cache: session is kept until an auth error; groups has a 10-minute TTL and all groups
+are re-fetched transparently without re-logging in. Cache migrates from old single-`groupInfo`
+format automatically.
 
 **Key conventions:**
 
 - All `client.ts` functions are standalone exports (not class methods) that take explicit auth parameters.
-- `Anton.ts` orchestrates client calls and is the only place that holds `parentSession` and `groupInfo` state.
-- `analysis.ts`, `activity.ts`, `group-select.ts` and `plan-lookup.ts` are pure — they receive data and return computed results. Do not add HTTP calls there.
+- `Anton.ts` orchestrates client calls and is the only place that holds `parentSession` and
+  `groupInfo` state.
+- `analysis.ts`, `activity.ts`, `group-select.ts` and `plan-lookup.ts` are pure — they receive data
+  and return computed results. Do not add HTTP calls there.
 - Assignment IDs are UUIDs generated in `assignments.ts`; the store is a flat JSON array.
-- Block resolution (project → topic → block) lives in `plan-lookup.ts` (`resolveBlockRef`, `pickByIndexOrTitle`), used by `Anton.pinBlock()` and `Anton.getTopicBlocks()`.
-- MCP tools are dispatched through the handler table `buildToolHandlers()` in `mcp.ts`; a new tool needs an entry in `TOOLS` and in that table.
-- The `blockPath` format is `/../{project}/{topicSlug}/{blockSlug}/block`; it is derived from puids, not stored in the API response directly.
+- Block resolution (project → topic → block) lives in `plan-lookup.ts` (`resolveBlockRef`,
+  `pickByIndexOrTitle`), used by `Anton.pinBlock()` and `Anton.getTopicBlocks()`.
+- MCP tools are dispatched through the handler table `buildToolHandlers()` in `mcp.ts`; a new tool
+  needs an entry in `TOOLS` and in that table.
+- The `blockPath` format is `/../{project}/{topicSlug}/{blockSlug}/block`; it is derived from puids,
+  not stored in the API response directly.
 
 ## Discovered API endpoints
 
@@ -148,7 +160,8 @@ The two-layer cache: session is kept until an auth error; groups has a 10-minute
 }
 ```
 
-Newer events carry `members` (empty array = whole group); `subgroup` is the legacy field. `parsePinnedBlocks` reads either.
+Newer events carry `members` (empty array = whole group); `subgroup` is the legacy field.
+`parsePinnedBlocks` reads either.
 
 **setGroupMember event** (group log):
 
@@ -188,6 +201,8 @@ Newer events carry `members` (empty array = whole group); `subgroup` is the lega
 ## Known limitations
 
 - **No official API** – endpoints can change without notice
-- **Group member names may be missing** – `get_group` includes display names and logIds when enrichment succeeds, but some groups may fall back to publicIds only. If needed, map identities via `get_events`/`finishLevel` or by having child login codes in config.
+- **Group member names may be missing** – `get_group` includes display names and logIds when
+  enrichment succeeds, but some groups may fall back to publicIds only. If needed, map identities
+  via `get_events`/`finishLevel` or by having child login codes in config.
 - **Token lifetime unknown** – restart server if auth fails after a long session
 - **Rate limits unknown** – avoid aggressive polling

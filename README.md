@@ -12,21 +12,32 @@
 [![License](https://img.shields.io/github/license/udondan/anton)](https://github.com/udondan/anton/blob/main/LICENSE)
 
 > [!NOTE]
-> Inoffizielles Community-Projekt. Nicht mit der solocode GmbH (Anbieter von ANTON) verbunden, nicht von ihr unterstützt oder autorisiert.
+> Inoffizielles Community-Projekt. Nicht mit der solocode GmbH (Anbieter von ANTON) verbunden, nicht
+> von ihr unterstützt oder autorisiert.
 
-Node.js-Paket zur Überwachung des Lernfortschritts von Kindern auf [anton.app](https://anton.app). Es kapselt die inoffizielle anton.app-API und bietet drei Schnittstellen über einen gemeinsamen Kern:
+Node.js-Paket zur Überwachung des Lernfortschritts von Kindern auf [anton.app](https://anton.app).
+Es kapselt die inoffizielle anton.app-API und bietet drei Schnittstellen über einen gemeinsamen
+Kern:
 
 - **SDK** — importierbare `Anton`-Klasse für Node.js-Projekte
 - **CLI** — `anton`-Befehl für das Terminal
 - **MCP-Server** — `anton mcp` stellt alle Funktionen als Tools für KI-Assistenten bereit
 
-Zusätzlich gibt es einen [Agent Skill](#agent-skill-für-ki-assistenten), der KI-Assistenten die Bedienung der CLI beibringt.
+Zusätzlich gibt es einen [Agent Skill](#agent-skill-für-ki-assistenten), der KI-Assistenten die
+Bedienung der CLI beibringt.
 
 > [!IMPORTANT]
-> Dieses Paket dient ausschließlich dazu, den Lernfortschritt von Kindern zu verfolgen und Lektionen zu planen — als Unterstützung für Eltern und Erziehungsberechtigte. Es kann **nicht** dazu genutzt werden, beim Lernen zu schummeln oder Lektionen automatisiert abzuschließen. Das Paket stellt dafür keine Funktionen bereit!
+> Dieses Paket dient ausschließlich dazu, den Lernfortschritt von Kindern zu
+> verfolgen und Lektionen zu planen — als Unterstützung für Eltern und
+> Erziehungsberechtigte. Es kann **nicht** dazu genutzt werden, beim Lernen zu
+> schummeln oder Lektionen automatisiert abzuschließen. Das Paket stellt dafür
+> keine Funktionen bereit!
+
+<!-- Separate alert boxes: without this the blank line sits inside one blockquote (MD028). -->
 
 > [!WARNING]
-> Dieses Paket nutzt eine inoffizielle, durch Reverse Engineering ermittelte API. Endpunkte können sich jederzeit ohne Vorankündigung ändern.
+> Dieses Paket nutzt eine inoffizielle, durch Reverse Engineering ermittelte
+> API. Endpunkte können sich jederzeit ohne Vorankündigung ändern.
 
 ## Inhalt
 
@@ -35,7 +46,7 @@ Zusätzlich gibt es einen [Agent Skill](#agent-skill-für-ki-assistenten), der K
   - [Config-Datei (empfohlen)](#config-datei-empfohlen)
   - [Umgebungsvariablen](#umgebungsvariablen)
 - [SDK](#sdk)
-  - [Installation](#installation-1)
+  - [Paket installieren](#paket-installieren)
   - [Schnellstart](#schnellstart)
   - [API-Referenz](#api-referenz)
     - [Authentifizierung](#authentifizierung)
@@ -86,7 +97,9 @@ ohne dass Node.js installiert sein muss. Siehe [Mit Docker](#mit-docker).
 
 ### Config-Datei (empfohlen)
 
-Credentials können dauerhaft in `~/.config/anton/config` gespeichert werden. Die Datei darf nicht für Gruppe oder andere lesbar sein (z.B. `0600`) – auf POSIX-Systemen wird die Datei mit einer Warnung ignoriert, wenn Gruppe- oder andere-Bits gesetzt sind (`chmod 0600 ~/.config/anton/config`):
+Credentials können dauerhaft in `~/.config/anton/config` gespeichert werden. Die Datei darf nicht
+für Gruppe oder andere lesbar sein (z.B. `0600`) – auf POSIX-Systemen wird die Datei mit einer
+Warnung ignoriert, wenn Gruppe- oder andere-Bits gesetzt sind (`chmod 0600 ~/.config/anton/config`):
 
 ```bash
 # ~/.config/anton/config
@@ -94,7 +107,8 @@ ANTON_LOGIN_CODE=DEIN-CODE
 ANTON_GROUP=Family
 ```
 
-Die Datei enthält `KEY=VALUE`-Zeilen. Zeilen, die mit `#` beginnen, werden als Kommentar ignoriert. Umgebungsvariablen haben Vorrang vor der Config-Datei.
+Die Datei enthält `KEY=VALUE`-Zeilen. Zeilen, die mit `#` beginnen, werden als Kommentar ignoriert.
+Umgebungsvariablen haben Vorrang vor der Config-Datei.
 
 ```bash
 # Datei anlegen und absichern
@@ -116,7 +130,7 @@ chmod 0600 ~/.config/anton/config
 
 ## SDK
 
-### Installation
+### Paket installieren
 
 ```bash
 npm install @udondan/anton
@@ -256,7 +270,8 @@ await anton.getLesson({ fileId: 'level/c-mat-4/...' });
 
 #### Lokale Aufgaben
 
-Lokale Aufgaben werden in einer JSON-Datei gespeichert und sind unabhängig von der anton.app-API — nützlich für eigene Notizen und Tracking.
+Lokale Aufgaben werden in einer JSON-Datei gespeichert und sind unabhängig von der anton.app-API —
+nützlich für eigene Notizen und Tracking.
 
 ```ts
 // Erstellen
@@ -284,7 +299,9 @@ anton.deleteAssignment(a.id);
 ## CLI
 
 > [!TIP]
-> **Agent Skill verfügbar:** Mit dem [Agent Skill](#agent-skill-für-ki-assistenten) kennen KI-Assistenten alle Befehle, Flags und den vollständigen Planungsprozess und können direkt `anton`-Befehle ausführen.
+> **Agent Skill verfügbar:** Mit dem [Agent Skill](#agent-skill-für-ki-assistenten) kennen
+> KI-Assistenten alle Befehle, Flags und den vollständigen Planungsprozess und können direkt
+> `anton`-Befehle ausführen.
 
 ### Einstieg
 
@@ -391,7 +408,8 @@ eingebundenen Verzeichnis.
 
 ### Agent Skill für KI-Assistenten
 
-Ein Skill, der KI-Assistenten beibringt, wie man alle `anton`-CLI-Befehle korrekt verwendet — inklusive Authentifizierung, Befehlssyntax, ID-Ermittlung und wöchentlicher Lernplanung pro Kind.
+Ein Skill, der KI-Assistenten beibringt, wie man alle `anton`-CLI-Befehle korrekt verwendet —
+inklusive Authentifizierung, Befehlssyntax, ID-Ermittlung und wöchentlicher Lernplanung pro Kind.
 
 #### Skill installieren
 
@@ -413,18 +431,22 @@ Sobald der Skill installiert ist, verstehen KI-Assistenten Anfragen wie:
 - „Weise Emma und Jonas für nächste Woche passende Lektionen zu."
 - „Ich bekomme einen 401-Fehler bei `anton progress` — wie behebe ich das?"
 
-Der Assistent wählt automatisch die richtigen `anton`-Befehle, kennt alle Flags und führt bei Bedarf durch den vollständigen Planungsprozess.
+Der Assistent wählt automatisch die richtigen `anton`-Befehle, kennt alle Flags und führt bei Bedarf
+durch den vollständigen Planungsprozess.
 
 ---
 
 ## MCP-Server
 
-Der MCP-Server stellt alle 24 Tools über stdio bereit und ermöglicht KI-Assistenten wie Claude, den Lernfortschritt der Kinder zu analysieren und Lektionen automatisch zuzuweisen.
+Der MCP-Server stellt alle 24 Tools über stdio bereit und ermöglicht KI-Assistenten wie Claude, den
+Lernfortschritt der Kinder zu analysieren und Lektionen automatisch zuzuweisen.
 
 > [!TIP]
-> **Alternative ohne MCP:** KI-Assistenten mit Terminalzugriff können direkt die CLI nutzen. Der [Agent Skill](#agent-skill-für-ki-assistenten) bringt ihnen die Befehle bei.
+> **Alternative ohne MCP:** KI-Assistenten mit Terminalzugriff können direkt die CLI nutzen. Der
+> [Agent Skill](#agent-skill-für-ki-assistenten) bringt ihnen die Befehle bei.
 
-In der [MCP Registry](https://registry.modelcontextprotocol.io/) ist der Server als `io.github.udondan/anton` gelistet.
+In der [MCP Registry](https://registry.modelcontextprotocol.io/) ist der Server als
+`io.github.udondan/anton` gelistet.
 
 Als Docker-Image startet er ohne Argumente. `-i` hält stdin offen, über das der
 Server mit dem Client spricht; das Volume behält die lokalen Aufgaben (siehe
@@ -566,7 +588,8 @@ anton.app an. Die Ausgabe sollte die Zeile `anton: (24 tools)` enthalten.
 
 ### Anwendungsbeispiele mit Claude
 
-Sobald der MCP-Server eingerichtet ist, kann Claude automatisch auf alle Daten zugreifen und komplexe Aufgaben übernehmen. Hier sind einige Beispiele für Prompts:
+Sobald der MCP-Server eingerichtet ist, kann Claude automatisch auf alle Daten zugreifen und
+komplexe Aufgaben übernehmen. Hier sind einige Beispiele für Prompts:
 
 ---
 
@@ -574,13 +597,16 @@ Sobald der MCP-Server eingerichtet ist, kann Claude automatisch auf alle Daten z
 
 > „Wie hat sich Emma diese Woche beim Lernen geschlagen? Welche Fächer laufen gut, wo gibt es Schwächen?"
 
-Claude ruft dabei `get_weekly_summary`, `get_subject_summary` und `get_activity_timeline` ab und liefert eine zusammenhängende Auswertung — Lernzeit, Trefferquoten, Lernsträhnen und Fächer mit Verbesserungs- oder Nachholbedarf.
+Claude ruft dabei `get_weekly_summary`, `get_subject_summary` und `get_activity_timeline` ab und
+liefert eine zusammenhängende Auswertung — Lernzeit, Trefferquoten, Lernsträhnen und Fächer mit
+Verbesserungs- oder Nachholbedarf.
 
 ---
 
 **Automatische Lektionszuweisung basierend auf Lernhistorie:**
 
-> „Schau dir an, was Emma in Mathematik diese Woche gemacht hat, und weise ihr für nächste Woche die nächsten passenden Lektionen zu."
+> „Schau dir an, was Emma in Mathematik diese Woche gemacht hat, und weise ihr für nächste Woche die
+> nächsten passenden Lektionen zu."
 
 Claude analysiert dafür:
 
@@ -594,25 +620,34 @@ Claude analysiert dafür:
 
 **Alle Kinder auf einmal versorgen:**
 
-> „Vergleiche alle Kinder und weise jedem für nächste Woche zwei Lektionen zu, die zu seinem aktuellen Stand passen — bei Schwächen Wiederholungsstoff, sonst das nächste Thema."
+> „Vergleiche alle Kinder und weise jedem für nächste Woche zwei Lektionen zu, die zu seinem
+> aktuellen Stand passen — bei Schwächen Wiederholungsstoff, sonst das nächste Thema."
 
-Claude nutzt `compare_children` für den Überblick, analysiert pro Kind die Fachtrends aus `get_subject_summary` und die Lernhistorie aus `get_events`, sucht dann in `list_topics` + `get_topic_blocks` passende Folgeblöcke oder Wiederholungseinheiten heraus und weist sie per `pin_block` zu.
+Claude nutzt `compare_children` für den Überblick, analysiert pro Kind die Fachtrends aus
+`get_subject_summary` und die Lernhistorie aus `get_events`, sucht dann in `list_topics` +
+`get_topic_blocks` passende Folgeblöcke oder Wiederholungseinheiten heraus und weist sie per
+`pin_block` zu.
 
 ---
 
 **Lernrückstand erkennen:**
 
-> „Hat Emma in letzter Zeit Lernlücken? Wann hat sie zuletzt Mathematik gemacht und gibt es Themen, bei denen sie viele Fehler hatte?"
+> „Hat Emma in letzter Zeit Lernlücken? Wann hat sie zuletzt Mathematik gemacht und gibt es Themen,
+> bei denen sie viele Fehler hatte?"
 
-Claude kombiniert `get_activity_timeline` (Lücken und Strähnen), `get_subject_summary` (Fachtrend) und `get_events` (Fehlerrate pro Lektion), um gezielte Hinweise zu geben.
+Claude kombiniert `get_activity_timeline` (Lücken und Strähnen), `get_subject_summary` (Fachtrend)
+und `get_events` (Fehlerrate pro Lektion), um gezielte Hinweise zu geben.
 
 ---
 
 **Wöchentlichen Lernplan erstellen:**
 
-> „Erstelle für Emma und Jonas je einen Lernplan für die nächsten zwei Wochen — abgestimmt auf ihre bisherigen Fortschritte und offenen Lektionen."
+> „Erstelle für Emma und Jonas je einen Lernplan für die nächsten zwei Wochen — abgestimmt auf ihre
+> bisherigen Fortschritte und offenen Lektionen."
 
-Claude liest für jedes Kind den bisherigen Verlauf, prüft mit `check_assignment_completion` offene Aufgaben, sucht mit `list_topics` die nächsten Lernschritte und weist sie wochenweise per `pin_block` zu.
+Claude liest für jedes Kind den bisherigen Verlauf, prüft mit `check_assignment_completion` offene
+Aufgaben, sucht mit `list_topics` die nächsten Lernschritte und weist sie wochenweise per
+`pin_block` zu.
 
 ---
 
@@ -649,7 +684,10 @@ Claude liest für jedes Kind den bisherigen Verlauf, prüft mit `check_assignmen
 
 ## Sicherheit und Mitwirken
 
-Sicherheitslücken bitte vertraulich melden, wie in [SECURITY.md](https://github.com/udondan/anton/blob/main/SECURITY.md) beschrieben. Wie Setup, Tests und Commits funktionieren, steht in [CONTRIBUTING.md](https://github.com/udondan/anton/blob/main/CONTRIBUTING.md).
+Sicherheitslücken bitte vertraulich melden, wie in
+[SECURITY.md](https://github.com/udondan/anton/blob/main/SECURITY.md) beschrieben. Wie Setup, Tests
+und Commits funktionieren, steht in
+[CONTRIBUTING.md](https://github.com/udondan/anton/blob/main/CONTRIBUTING.md).
 
 ## Lizenz
 
@@ -657,6 +695,9 @@ MIT
 
 ## Disclaimer
 
-Dieses Projekt ist ein inoffizielles, unabhängiges Open-Source-Projekt und steht in keiner Verbindung zur solocode GmbH. ANTON und anton.app sind Produkte bzw. Marken der solocode GmbH. Die Namen werden ausschließlich zur Beschreibung der Kompatibilität verwendet. Die Nutzung erfolgt auf eigenes Risiko und unter Beachtung der Nutzungsbedingungen von ANTON.
+Dieses Projekt ist ein inoffizielles, unabhängiges Open-Source-Projekt und steht in keiner
+Verbindung zur solocode GmbH. ANTON und anton.app sind Produkte bzw. Marken der solocode GmbH. Die
+Namen werden ausschließlich zur Beschreibung der Kompatibilität verwendet. Die Nutzung erfolgt auf
+eigenes Risiko und unter Beachtung der Nutzungsbedingungen von ANTON.
 
 [qlty]: https://qlty.sh/gh/udondan/projects/anton
