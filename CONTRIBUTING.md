@@ -24,13 +24,39 @@ first. CI fails on its warnings.
 
 CI also runs [qlty](https://docs.qlty.sh/cli/quickstart) with the plugins of `.qlty/qlty.toml`
 (radarlint-js, trivy, gitleaks, trufflehog, hadolint, yamllint, markdownlint, shellcheck, shfmt,
-oxc and prettier) and fails a pull request on new code smells against `main`. With qlty installed,
-check that locally:
+oxc and prettier) and fails a pull request on new code smells against `main`. The
+pre-commit hook (see [Git hooks](#git-hooks)) runs both locally; by hand:
 
 ```sh
 qlty check --all
 qlty smells --upstream origin/main
 ```
+
+### Git hooks
+
+Required tools: [mise](https://mise.jdx.dev) (also provides Bun),
+[qlty](https://docs.qlty.sh/cli/quickstart) and [jq](https://jqlang.org/download/). Install the
+hooks once per clone, before your first commit:
+
+```sh
+mise run hooks
+```
+
+It links every script from `.githooks/` into the hooks directory shared by all worktrees. Never
+bypass the hooks with `--no-verify`. The hooks abort with an installation link if a tool is
+missing, and with a hint if `node_modules` is missing (`mise run install`).
+
+`pre-commit` runs the fast checks of CI:
+
+- `bun run build`, `bun run lint` and `bun run lint:tools`
+- `qlty check --all`
+- `qlty smells --upstream origin/main`, failing on new code smells like CI
+- `actionlint` and `zizmor --offline` in the versions of `mise.toml`, when the commit changes
+  `.github/` or `mise.toml`
+- an optional local extension: if `pre-commit.local` exists in the shared hooks directory and is
+  executable, the hook runs it as well, and the commit fails if it fails
+
+The tests are not part of the hooks: the live tests need credentials and call the real API.
 
 ## Tests
 
