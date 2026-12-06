@@ -63,7 +63,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
-    "axios": "1.21.1",
+    "axios": "1.22.0",
     "commander": "15.1.0"
   },
   "devDependencies": {
