@@ -42,7 +42,8 @@ hooks once per clone, before your first commit:
 mise run hooks
 ```
 
-It links every script from `.githooks/` into the hooks directory shared by all worktrees. Never
+It links every script from `.githooks/` into the hooks directory shared by all worktrees. Run it
+again in the main checkout after a hook was added. Never
 bypass the hooks with `--no-verify`. The hooks abort with an installation link if a tool is
 missing, and with a hint if `node_modules` is missing (`mise run install`).
 
