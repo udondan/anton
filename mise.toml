@@ -29,7 +29,18 @@ for path in .githooks/*; do
   hook="$(basename "$path")"
   ln -sf "../../.githooks/$hook" "$hooks/$hook"
   echo "installed $hooks/$hook"
+  # The relative link assumes the git directory is <checkout>/.git, which a
+  # separate git directory (git init --separate-git-dir) breaks.
+  if [ ! -x "$hooks/$hook" ]; then
+    echo "warning: $hooks/$hook does not resolve to an executable file; the hook will not run (a separate git directory, or the main checkout lacks .githooks/$hook)" >&2
+  fi
 done
+# Git ignores the hooks directory when core.hooksPath is set. The hooks then
+# only run if the hooks in that path call the ones installed here.
+path="$(git config --get core.hooksPath || true)"
+if [ -n "$path" ]; then
+  echo "note: core.hooksPath is set to $path; the installed hooks run only if the hooks there call $hooks/<name>" >&2
+fi
 """
 
 [tasks.dev]
