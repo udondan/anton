@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.1](https://github.com/udondan/anton/compare/v1.6.0...v1.6.1) (2026-12-08)
+
+
+### Dependencies
+
+* **deps:** update dependency axios to v1.22.0 ([#198](https://github.com/udondan/anton/issues/198)) ([5c09624](https://github.com/udondan/anton/commit/5c096244724b04a34283ebe5a73dc25fcc338b57))
+
 ## [1.6.0](https://github.com/udondan/anton/compare/v1.5.1...v1.6.0) (2026-11-27)
 
 
