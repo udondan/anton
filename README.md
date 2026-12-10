@@ -1,6 +1,18 @@
 # @udondan/anton
 
-![anton – SDK / CLI / MCP / Agent Skill](https://raw.githubusercontent.com/udondan/anton/main/docs/banner.webp)
+<!-- markdownlint-disable MD033 -->
+<picture>
+  <source
+    media="(prefers-color-scheme: dark)"
+    srcset="https://raw.githubusercontent.com/udondan/anton/main/docs/banner-dark.webp">
+  <source
+    media="(prefers-color-scheme: light)"
+    srcset="https://raw.githubusercontent.com/udondan/anton/main/docs/banner-light.webp">
+  <img
+    alt="@udondan/anton: Unofficial SDK, CLI and MCP for anton.app learning progress"
+    src="https://raw.githubusercontent.com/udondan/anton/main/docs/banner-light.webp">
+</picture>
+<!-- markdownlint-enable MD033 -->
 
 [![npm](https://img.shields.io/npm/v/@udondan/anton)](https://www.npmjs.com/package/@udondan/anton)
 [![Docker](https://img.shields.io/docker/v/udondan/anton?sort=semver&label=docker)](https://hub.docker.com/r/udondan/anton)
