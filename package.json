@@ -68,7 +68,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/inspector": "2.18.0",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.1.2",
     "mcp-tdqs": "0.2.0",
     "oxlint": "1.97.0",
