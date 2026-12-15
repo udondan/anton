@@ -40,7 +40,7 @@ import {
   listAssignments,
   updateAssignment,
 } from '../src/assignments.js';
-import type { FinishLevelEvent, GroupInfo, Session } from '../src/types.js';
+import type { AntonEvent, FinishLevelEvent, GroupInfo, Session } from '../src/types.js';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -63,6 +63,21 @@ let testFinishEvents: FinishLevelEvent[];
 let familyGroupInfo: GroupInfo | undefined;
 let familyChildLogId: string | undefined;
 let _familyChildPublicId: string | undefined;
+/** Login codes of children by logId, from the group member descriptions. */
+const childLoginCodes = new Map<string, string>();
+const childTokens = new Map<string, Promise<string>>();
+
+/** Events of a child: its log opens only with the child's own auth token. */
+async function childEventsOf(logId: string): Promise<AntonEvent[]> {
+  const code = childLoginCodes.get(logId);
+  if (!code) throw new Error(`No login code known for child ${logId}`);
+  let token = childTokens.get(logId);
+  if (!token) {
+    token = loginWithCode(code).then((s) => s.authToken);
+    childTokens.set(logId, token);
+  }
+  return getUserEvents(logId, await token);
+}
 
 // ---------------------------------------------------------------------------
 // Setup / teardown
@@ -89,7 +104,7 @@ beforeAll(async () => {
   let groupCodes: string[] = [];
   for (const delay of [0, 2_000, 5_000]) {
     if (delay > 0) await new Promise((r) => setTimeout(r, delay));
-    const userEvents = await getUserEvents(parentSession.logId);
+    const userEvents = await getUserEvents(parentSession.logId, parentSession.authToken);
     groupCodes = extractGroupCodes(userEvents);
     if (groupCodes.length > 0) break;
   }
@@ -101,7 +116,7 @@ beforeAll(async () => {
   // because some groups may not expose it via getGroupMemberDescriptions.
   const allGroupInfos = await Promise.all(
     groupCodes.map(async (code) => {
-      const events = await getGroupEvents(code);
+      const events = await getGroupEvents(code, parentSession.authToken);
       const info = parseGroupInfo(code, events);
       try {
         const descriptions = await getGroupMemberDescriptions(
@@ -115,6 +130,7 @@ beforeAll(async () => {
           if (desc) {
             member.displayName = desc.displayName;
             member.logId = desc.logId;
+            if (desc.logId && desc.loginCode) childLoginCodes.set(desc.logId, desc.loginCode);
           }
         }
       } catch {
@@ -161,7 +177,7 @@ beforeAll(async () => {
   testChildPublicId = testMember.publicId;
 
   // Pre-fetch events once and share them across all child-specific tests
-  const childEvents = await getUserEvents(testChildLogId);
+  const childEvents = await childEventsOf(testChildLogId);
   testFinishEvents = childEvents.filter((e): e is FinishLevelEvent => e.event === 'finishLevel');
 }, 60_000);
 
@@ -216,14 +232,14 @@ describe('get_status', () => {
 
 describe('get_group', () => {
   it('returns fresh group info with members', async () => {
-    const events = await getGroupEvents(groupInfo.groupCode);
+    const events = await getGroupEvents(groupInfo.groupCode, parentSession.authToken);
     const fresh = parseGroupInfo(groupInfo.groupCode, events);
     expect(fresh.groupCode).toBe(groupInfo.groupCode);
     expect(fresh.members.length).toBeGreaterThan(0);
   });
 
   it('parses pinned blocks without throwing', async () => {
-    const events = await getGroupEvents(groupInfo.groupCode);
+    const events = await getGroupEvents(groupInfo.groupCode, parentSession.authToken);
     const pins = parsePinnedBlocks(events);
     expect(Array.isArray(pins)).toBe(true);
     for (const p of pins) {
@@ -240,20 +256,20 @@ describe('get_group', () => {
 
 describe('get_group_assignments', () => {
   it('returns an array of pinned blocks', async () => {
-    const events = await getGroupEvents(groupInfo.groupCode);
+    const events = await getGroupEvents(groupInfo.groupCode, parentSession.authToken);
     const blocks = parsePinnedBlocks(events);
     expect(Array.isArray(blocks)).toBe(true);
   });
 
   it('can filter by child publicId', async () => {
-    const events = await getGroupEvents(groupInfo.groupCode);
+    const events = await getGroupEvents(groupInfo.groupCode, parentSession.authToken);
     const all = parsePinnedBlocks(events);
     const filtered = all.filter((b) => b.subgroup === testChildPublicId || b.subgroup == null);
     expect(filtered.length).toBeLessThanOrEqual(all.length);
   });
 
   it('can filter by week', async () => {
-    const events = await getGroupEvents(groupInfo.groupCode);
+    const events = await getGroupEvents(groupInfo.groupCode, parentSession.authToken);
     const all = parsePinnedBlocks(events);
     const week = '2025-01-06';
     const filtered = all.filter((b) => b.weekStartAt === week);
@@ -291,7 +307,7 @@ describe('pin_block and unpin_block', () => {
     );
 
     // Verify the pin appears in the group log
-    const eventsAfterPin = await getGroupEvents(groupInfo.groupCode);
+    const eventsAfterPin = await getGroupEvents(groupInfo.groupCode, parentSession.authToken);
     const pinsAfterPin = parsePinnedBlocks(eventsAfterPin);
     const ourPin = pinsAfterPin.find(
       (p) =>
@@ -310,7 +326,7 @@ describe('pin_block and unpin_block', () => {
     );
 
     // Verify the pin is gone
-    const eventsAfterUnpin = await getGroupEvents(groupInfo.groupCode);
+    const eventsAfterUnpin = await getGroupEvents(groupInfo.groupCode, parentSession.authToken);
     const pinsAfterUnpin = parsePinnedBlocks(eventsAfterUnpin);
     const stillThere = pinsAfterUnpin.find(
       (p) =>
@@ -328,7 +344,7 @@ describe('pin_block and unpin_block', () => {
 
 describe('get_progress', () => {
   it('returns a progress summary for the Test child', async () => {
-    const events = await getUserEvents(testChildLogId);
+    const events = await childEventsOf(testChildLogId);
     const summary = summariseProgress(testChildLogId, events);
     expect(summary.logId).toBe(testChildLogId);
     expect(typeof summary.totalEvents).toBe('number');
@@ -344,12 +360,12 @@ describe('get_progress', () => {
 
 describe('get_events', () => {
   it('returns an event array for the Test child', async () => {
-    const events = await getUserEvents(testChildLogId);
+    const events = await childEventsOf(testChildLogId);
     expect(Array.isArray(events)).toBe(true);
   });
 
   it('each event has an event name and created timestamp', async () => {
-    const events = await getUserEvents(testChildLogId);
+    const events = await childEventsOf(testChildLogId);
     for (const evt of events.slice(0, 20)) {
       expect(evt.event).toBeTruthy();
       expect(evt.created).toMatch(/^\d{4}-\d{2}-\d{2}/);
@@ -357,7 +373,7 @@ describe('get_events', () => {
   });
 
   it('can filter by event type (finishLevel)', async () => {
-    const events = await getUserEvents(testChildLogId);
+    const events = await childEventsOf(testChildLogId);
     const finish = events.filter((e) => e.event === 'finishLevel');
     expect(Array.isArray(finish)).toBe(true);
     // finishLevel events must have a puid field
@@ -367,7 +383,7 @@ describe('get_events', () => {
   });
 
   it('can limit results', async () => {
-    const events = await getUserEvents(testChildLogId);
+    const events = await childEventsOf(testChildLogId);
     const limited = events.slice(0, 5);
     expect(limited.length).toBeLessThanOrEqual(5);
   });
@@ -558,7 +574,7 @@ describe('get_lesson', () => {
 
 describe('check_assignment_completion', () => {
   it('returns completion status for the Test child across all weeks', async () => {
-    const groupEvents = await getGroupEvents(groupInfo.groupCode);
+    const groupEvents = await getGroupEvents(groupInfo.groupCode, parentSession.authToken);
     const pinnedBlocks = parsePinnedBlocks(groupEvents);
 
     // Load plans for all projects that appear in pinned blocks
@@ -598,7 +614,7 @@ describe('check_assignment_completion', () => {
 describe('get_weekly_summary', () => {
   it('returns a valid weekly summary for the Test child', async () => {
     const weekStartAt = '2025-01-06'; // A known Monday
-    const groupEvents = await getGroupEvents(groupInfo.groupCode);
+    const groupEvents = await getGroupEvents(groupInfo.groupCode, parentSession.authToken);
     const assignedPuids = new Set(
       parsePinnedBlocks(groupEvents)
         .filter(
@@ -702,7 +718,7 @@ describe('compare_children', () => {
         if (!m.logId) {
           return { name: m.displayName ?? m.publicId, finishEvents: [] as FinishLevelEvent[] };
         }
-        const events = await getUserEvents(m.logId);
+        const events = await childEventsOf(m.logId);
         const finishEvents = events.filter((e): e is FinishLevelEvent => e.event === 'finishLevel');
         return { name: m.displayName ?? m.publicId, finishEvents };
       }),
@@ -740,7 +756,7 @@ describe('family group code path (getUserEvents / logId)', () => {
 
   it('getUserEvents with logId returns events', async () => {
     if (!familyChildLogId) return;
-    const events = await getUserEvents(familyChildLogId);
+    const events = await childEventsOf(familyChildLogId);
     expect(Array.isArray(events)).toBe(true);
     expect(events.length).toBeGreaterThan(0);
     for (const evt of events.slice(0, 5)) {
@@ -751,7 +767,7 @@ describe('family group code path (getUserEvents / logId)', () => {
 
   it('summariseProgress via logId returns totalEvents > 0', async () => {
     if (!familyChildLogId) return;
-    const events = await getUserEvents(familyChildLogId);
+    const events = await childEventsOf(familyChildLogId);
     const summary = summariseProgress(familyChildLogId, events);
     expect(summary.logId).toBe(familyChildLogId);
     expect(typeof summary.totalEvents).toBe('number');
@@ -766,7 +782,7 @@ describe('family group code path (getUserEvents / logId)', () => {
       pupils.map(async (m) => {
         if (!m.logId)
           return { name: m.displayName ?? m.publicId, finishEvents: [] as FinishLevelEvent[] };
-        const events = await getUserEvents(m.logId);
+        const events = await childEventsOf(m.logId);
         return {
           name: m.displayName ?? m.publicId,
           finishEvents: events.filter((e): e is FinishLevelEvent => e.event === 'finishLevel'),

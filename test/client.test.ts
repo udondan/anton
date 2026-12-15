@@ -18,7 +18,6 @@ import {
   getPlansCatalogue,
   getUserEvents,
   loginWithCode,
-  loginWithLogId,
   parseGroupInfo,
   parsePinnedBlocks,
   pinGroupBlock,
@@ -101,6 +100,11 @@ describe('loginWithCode', () => {
     await expect(loginWithCode('X')).rejects.toThrow('Anton API error: wrong code');
   });
 
+  it('throws on other error statuses, e.g. a blocked IP', async () => {
+    post.mockResolvedValue(reply({ status: 'error_blocked', message: 'ip blocked temporary' }));
+    await expect(loginWithCode('X')).rejects.toThrow('Anton API error: ip blocked temporary');
+  });
+
   it('falls back to the status when an error has no message', async () => {
     post.mockResolvedValue(reply({ status: 'error' }));
     await expect(loginWithCode('X')).rejects.toThrow('Anton API error: error');
@@ -124,37 +128,6 @@ describe('loginWithCode', () => {
   });
 });
 
-describe('loginWithLogId', () => {
-  it('logs in with the newest setLoginCode value', async () => {
-    get.mockResolvedValue(
-      reply({
-        events: [
-          { event: 'setLoginCode', value: 'OLD', created: '2024-01-01T00:00:00Z' },
-          { event: 'setLoginCode', value: 'NEW', created: '2025-01-01T00:00:00Z' },
-          { event: 'setLoginCode', value: 'MID', created: '2024-06-01T00:00:00Z' },
-          { event: 'setLoginCode', value: 42, created: '2026-01-01T00:00:00Z' },
-          { event: 'finishLevel', created: '2027-01-01T00:00:00Z' },
-        ],
-      }),
-    );
-    post.mockResolvedValue(reply({ logId: 'L-1', authToken: 'tok' }));
-
-    await expect(loginWithLogId('L-1')).resolves.toEqual({ logId: 'L-1', authToken: 'tok' });
-    expect(get.mock.calls[0]?.[1]).toMatchObject({
-      params: { 'params[logId]': 'L-1', 'params[filter][name]': 'subscribeUser' },
-    });
-    expect(postCall()[1]).toMatchObject({ params: { value: 'NEW' } });
-  });
-
-  it('throws when the log has no setLoginCode event', async () => {
-    get.mockResolvedValue(reply({ events: [] }));
-    await expect(loginWithLogId('L-9')).rejects.toThrow(
-      'No setLoginCode event found for logId L-9',
-    );
-    expect(post).not.toHaveBeenCalled();
-  });
-});
-
 // ---------------------------------------------------------------------------
 // Events
 // ---------------------------------------------------------------------------
@@ -164,7 +137,7 @@ describe('getEvents', () => {
     const events = [{ event: 'finishLevel', created: '2025-01-01' }];
     get.mockResolvedValue(reply({ events, totalEvents: 1 }));
 
-    await expect(getEvents('L-1')).resolves.toEqual(events);
+    await expect(getEvents('L-1', 'tok')).resolves.toEqual(events);
     expect(get).toHaveBeenCalledWith(SUBSCRIBE_URL, {
       params: {
         path: 'subscribe',
@@ -172,6 +145,7 @@ describe('getEvents', () => {
         'params[filter][name]': 'subscribeUser',
         'params[inserted]': '1970-01-01',
         'params[readOnly]': 'true',
+        'params[authToken]': 'tok',
         deviceLogId: DEVICE_LOG_ID,
       },
       headers: expect.objectContaining({ Origin: 'https://anton.app' }) as unknown,
@@ -181,30 +155,32 @@ describe('getEvents', () => {
 
   it('returns an empty array when the response has no events', async () => {
     get.mockResolvedValue(reply({}));
-    await expect(getEvents('L-1')).resolves.toEqual([]);
+    await expect(getEvents('L-1', 'tok')).resolves.toEqual([]);
   });
 
   it('throws on an API error response', async () => {
     get.mockResolvedValue(reply({ status: 'error', message: 'bad log' }));
-    await expect(getEvents('L-1')).rejects.toThrow('Anton API error: bad log');
+    await expect(getEvents('L-1', 'tok')).rejects.toThrow('Anton API error: bad log');
   });
 
-  it('getUserEvents and getGroupEvents pass filter and since', async () => {
+  it('getUserEvents and getGroupEvents pass token, filter and since', async () => {
     get.mockResolvedValue(reply({ events: [] }));
-    await getUserEvents('L-1', '2025-01-01');
-    await getGroupEvents('GROUP-1', '2025-02-02');
-    await getGroupEvents('GROUP-2');
+    await getUserEvents('L-1', 'tok-1', '2025-01-01');
+    await getGroupEvents('GROUP-1', 'tok-2', '2025-02-02');
+    await getGroupEvents('GROUP-2', 'tok-3');
 
     const params = get.mock.calls.map((c) => (c[1] as { params: Record<string, string> }).params);
     expect(params[0]).toMatchObject({
       'params[logId]': 'L-1',
       'params[filter][name]': 'subscribeUser',
       'params[inserted]': '2025-01-01',
+      'params[authToken]': 'tok-1',
     });
     expect(params[1]).toMatchObject({
       'params[logId]': 'GROUP-1',
       'params[filter][name]': 'subscribeGroup',
       'params[inserted]': '2025-02-02',
+      'params[authToken]': 'tok-2',
     });
     expect(params[2]).toMatchObject({ 'params[inserted]': '1970-01-01' });
   });

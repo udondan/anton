@@ -90,21 +90,6 @@ describe('Anton.connect / getStatus', () => {
 });
 
 // ---------------------------------------------------------------------------
-// connect via logId
-// ---------------------------------------------------------------------------
-
-describe('Anton.connect via logId', () => {
-  it('authenticates using the parent logId from an existing session', async () => {
-    const { parent } = anton.getStatus();
-    const antonViaLogId = new Anton({ logId: parent!.logId });
-    await antonViaLogId.connect();
-    const newStatus = antonViaLogId.getStatus();
-    expect(newStatus.parent!.logId).toBe(parent!.logId);
-    expect(newStatus.groups.length).toBeGreaterThan(0);
-  }, 30_000);
-});
-
-// ---------------------------------------------------------------------------
 // listGroups
 // ---------------------------------------------------------------------------
 

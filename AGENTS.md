@@ -44,9 +44,6 @@ repository and the secret `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`).
 # Parent account (required – discovers family groups automatically)
 export ANTON_LOGIN_CODE='YOUR-CODE'
 
-# Optional: alternative to login code
-export ANTON_LOG_ID='L-...'
-
 # Optional: default group name when parent belongs to multiple groups
 # Matched case-insensitively against groupName. Falls back to the first group.
 export ANTON_GROUP='MyFamily'
@@ -110,6 +107,10 @@ format automatically.
   `groupInfo` state.
 - `analysis.ts`, `activity.ts`, `group-select.ts` and `plan-lookup.ts` are pure — they receive data
   and return computed results. Do not add HTTP calls there.
+- A child's event log opens only with the child's own auth token. `Anton.childToken()` reads the
+  child's login code from `getGroupMemberDescriptions`, logs in with it and keeps the token in
+  memory; without a code it falls back to `getGroupMemberEvents` (parent token, shorter history).
+  Child login codes never leave the class.
 - Assignment IDs are UUIDs generated in `assignments.ts`; the store is a flat JSON array.
 - Block resolution (project → topic → block) lives in `plan-lookup.ts` (`resolveBlockRef`,
   `pickByIndexOrTitle`), used by `Anton.pinBlock()` and `Anton.getTopicBlocks()`.
@@ -123,7 +124,7 @@ format automatically.
 | Endpoint | Method | Purpose |
 | --- | --- | --- |
 | `https://d-apis-db.anton.app/?p=login/step1/step1` | POST | Login with code |
-| `https://apis-db-logger-s-lb-2.anton.app/apisLogger/subscribe/` | GET | Read user or group event log |
+| `https://apis-db-logger-s-lb-2.anton.app/apisLogger/subscribe/` | GET | Read user or group event log; needs `params[authToken]`, and a user log opens only with that user's own token |
 | `https://logger-lb-5.anton.app/events` | POST | Write events |
 | `https://{a-f}-apis-db.anton.app/?p=group/pinContent/create/query` | POST | Pin a block (writes a pinGroupBlock event); formerly `pinContentNext` |
 | `https://{a-f}-apis-db.anton.app/?p=group/pinContent/delete/query` | POST | Unpin by `pinCreatedAt`; formerly `pinContentNext` |

@@ -25,13 +25,7 @@
       "environmentVariables": [
         {
           "name": "ANTON_LOGIN_CODE",
-          "description": "8-character parent login code from the anton app. Needed unless ANTON_LOG_ID or ~/.config/anton/config provides credentials.",
-          "isRequired": false,
-          "isSecret": true
-        },
-        {
-          "name": "ANTON_LOG_ID",
-          "description": "Parent log ID (L-...), an alternative to ANTON_LOGIN_CODE",
+          "description": "8-character parent login code from the anton app. Needed unless ~/.config/anton/config provides it.",
           "isRequired": false,
           "isSecret": true
         },

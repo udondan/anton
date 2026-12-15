@@ -23,8 +23,8 @@ export default async function setup(): Promise<void> {
   const parent = anton['requireParent']();
   const group = anton['requireGroup']();
 
-  const pins = parsePinnedBlocks(await getGroupEvents(group.groupCode)).filter((p) =>
-    p.weekStartAt.startsWith(TEST_PIN_WEEK_PREFIX),
+  const pins = parsePinnedBlocks(await getGroupEvents(group.groupCode, parent.authToken)).filter(
+    (p) => p.weekStartAt.startsWith(TEST_PIN_WEEK_PREFIX),
   );
   for (const pin of pins) {
     await unpinGroupBlock(group.groupCode, pin.created, parent.logId, parent.authToken);

@@ -13,6 +13,7 @@ import {
   GROUP_INFO_TTL_MS,
   isGroupInfoFresh,
   readCache,
+  updateChildTokensCache,
   updateGroupInfoCache,
   writeCache,
   type CacheEntry,
@@ -121,6 +122,30 @@ describe('updateGroupInfoCache', () => {
     const newGroups = [{ groupCode: 'G-2' }] as unknown as GroupInfo[];
     updateGroupInfoCache(entry, newGroups, p);
     expect(readCache('CODE', p)).toMatchObject({ session: SESSION, groups: newGroups });
+  });
+
+  it('keeps the child tokens', () => {
+    const p = tmpPath();
+    writeCache('CODE', SESSION, GROUPS, p);
+    updateChildTokensCache('CODE', { 'L-a': 'tok-a' }, p);
+    updateGroupInfoCache(readCache('CODE', p)!, GROUPS, p);
+    expect(readCache('CODE', p)?.childTokens).toEqual({ 'L-a': 'tok-a' });
+  });
+});
+
+describe('updateChildTokensCache', () => {
+  it('stores the child tokens and keeps the rest of the entry', () => {
+    const p = tmpPath();
+    writeCache('CODE', SESSION, GROUPS, p);
+    const before = readCache('CODE', p)!;
+    updateChildTokensCache('CODE', { 'L-a': 'tok-a' }, p);
+    expect(readCache('CODE', p)).toEqual({ ...before, childTokens: { 'L-a': 'tok-a' } });
+  });
+
+  it('does nothing without an entry for the credential', () => {
+    const p = tmpPath();
+    updateChildTokensCache('CODE', { 'L-a': 'tok-a' }, p);
+    expect(existsSync(p)).toBe(false);
   });
 });
 

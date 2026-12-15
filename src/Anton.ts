@@ -19,7 +19,6 @@
 
 import {
   loginWithCode,
-  loginWithLogId,
   getUserEvents,
   getGroupMemberEvents,
   getGroupEvents,
@@ -82,8 +81,6 @@ import type {
 export interface AntonConfig {
   /** 8-character parent login code, e.g. "ABCD-1234" */
   loginCode?: string;
-  /** Internal log ID — alternative to loginCode */
-  logId?: string;
   /**
    * Default group name to use when the parent belongs to multiple groups.
    * Matched case-insensitively against groupName. Falls back to the first group
@@ -123,6 +120,8 @@ export class Anton {
   private readonly config: AntonConfig;
   private parentSession: Session | null = null;
   private allGroups: GroupInfo[] = [];
+  /** Auth tokens of children, by logId: a child's event log opens only with its own token. */
+  private readonly childTokens = new Map<string, string>();
 
   constructor(config: AntonConfig) {
     this.config = config;
@@ -136,17 +135,12 @@ export class Anton {
   async connect(): Promise<void> {
     if (this.parentSession) return;
 
-    if (this.config.loginCode) {
-      this.parentSession = await loginWithCode(this.config.loginCode);
-    } else if (this.config.logId) {
-      this.parentSession = await loginWithLogId(this.config.logId);
-    } else {
-      throw new Error('Anton requires either loginCode or logId in config.');
-    }
+    if (!this.config.loginCode) throw new Error('Anton requires loginCode in config.');
+    this.parentSession = await loginWithCode(this.config.loginCode);
 
     // Resolve all family groups
     try {
-      const groupCodes = await this.discoverGroupCodes(this.parentSession.logId);
+      const groupCodes = await this.discoverGroupCodes(this.parentSession);
       if (groupCodes.length > 0) {
         this.allGroups = await this.fetchAllGroups(groupCodes, this.parentSession);
       }
@@ -176,9 +170,11 @@ export class Anton {
     session: Session,
     groupCodes: string[],
     groups?: GroupInfo[],
+    childTokens: Record<string, string> = {},
   ): Promise<void> {
     if (this.parentSession) return;
     this.parentSession = session;
+    for (const [logId, token] of Object.entries(childTokens)) this.childTokens.set(logId, token);
 
     try {
       // With groups: zero API calls. Without (TTL expired): re-fetch using the known groupCodes.
@@ -187,6 +183,7 @@ export class Anton {
       // Reset to clean state so connect() can perform a full login.
       this.parentSession = null;
       this.allGroups = [];
+      this.childTokens.clear();
       throw err;
     }
   }
@@ -197,9 +194,17 @@ export class Anton {
    *
    * @internal Used by the CLI session cache. Not part of the public SDK API.
    */
-  getCacheData(): { session: Session; groups: GroupInfo[] } | null {
+  getCacheData(): {
+    session: Session;
+    groups: GroupInfo[];
+    childTokens: Record<string, string>;
+  } | null {
     if (!this.parentSession || this.allGroups.length === 0) return null;
-    return { session: this.parentSession, groups: this.allGroups };
+    return {
+      session: this.parentSession,
+      groups: this.allGroups,
+      childTokens: Object.fromEntries(this.childTokens),
+    };
   }
 
   // ---------------------------------------------------------------------------
@@ -211,11 +216,11 @@ export class Anton {
    * eventual consistency: right after login the log may be temporarily empty,
    * so retry up to 3 times with back-off.
    */
-  private async discoverGroupCodes(logId: string): Promise<string[]> {
+  private async discoverGroupCodes(session: Session): Promise<string[]> {
     let groupCodes: string[] = [];
     for (const delay of [0, 2_000, 5_000]) {
       if (delay > 0) await new Promise((r) => setTimeout(r, delay));
-      groupCodes = extractGroupCodes(await getUserEvents(logId));
+      groupCodes = extractGroupCodes(await getUserEvents(session.logId, session.authToken));
       if (groupCodes.length > 0) break;
     }
     return groupCodes;
@@ -226,7 +231,7 @@ export class Anton {
   }
 
   private async fetchGroup(code: string, session: Session): Promise<GroupInfo> {
-    const info = parseGroupInfo(code, await getGroupEvents(code));
+    const info = parseGroupInfo(code, await getGroupEvents(code, session.authToken));
     try {
       const descriptions = await getGroupMemberDescriptions(code, session.logId, session.authToken);
       const byPublicId = new Map(descriptions.map((d) => [d.publicId, d]));
@@ -274,10 +279,14 @@ export class Anton {
       : opts.childPublicId;
   }
 
-  /** Fetch all events of a child, using logId (family groups) or publicId+groupCode (class groups). */
+  /**
+   * Fetch all events of a child: its own event log when the child's login code is known
+   * (family groups), otherwise the timeline the parent can read (class groups).
+   */
   private async fetchChildEvents(child: ResolvedChild, since = EPOCH): Promise<AntonEvent[]> {
     const parent = this.requireParent();
-    if (child.logId) return getUserEvents(child.logId, since);
+    const own = child.logId ? await this.fetchChildLog(child.logId, child, since) : undefined;
+    if (own) return own;
     const events = await getGroupMemberEvents(
       child.publicId,
       child.groupCode,
@@ -287,6 +296,51 @@ export class Anton {
     return since === EPOCH ? events : events.filter((e) => e.created >= since);
   }
 
+  /**
+   * Read a child's own event log with its token. Undefined when no token can be had.
+   * A token restored from the CLI cache may have expired: when the API rejects it,
+   * the child logs in once more.
+   */
+  private async fetchChildLog(
+    logId: string,
+    child: ResolvedChild,
+    since: string,
+  ): Promise<AntonEvent[] | undefined> {
+    const wasCached = this.childTokens.has(logId);
+    const token = await this.childToken(logId, child);
+    if (!token) return undefined;
+    try {
+      return await getUserEvents(logId, token, since);
+    } catch (err) {
+      if (!wasCached || !(err as Error).message.includes('invalid authToken')) throw err;
+      this.childTokens.delete(logId);
+      const fresh = await this.childToken(logId, child);
+      if (!fresh) throw err;
+      return getUserEvents(logId, fresh, since);
+    }
+  }
+
+  /**
+   * The auth token of a child, from a login with the child's login code. The code comes
+   * from the group's member descriptions, so only the parent's login code is configured.
+   * Undefined when the descriptions hold no login code for the child.
+   */
+  private async childToken(logId: string, child: ResolvedChild): Promise<string | undefined> {
+    const cached = this.childTokens.get(logId);
+    if (cached) return cached;
+    const parent = this.requireParent();
+    const descriptions = await getGroupMemberDescriptions(
+      child.groupCode,
+      parent.logId,
+      parent.authToken,
+    );
+    const loginCode = descriptions.find((d) => d.publicId === child.publicId)?.loginCode;
+    if (!loginCode) return undefined;
+    const { authToken } = await loginWithCode(loginCode);
+    this.childTokens.set(logId, authToken);
+    return authToken;
+  }
+
   /** Fetch the finishLevel events of a child. */
   private async getChildEvents(child: ResolvedChild, since = EPOCH): Promise<FinishLevelEvent[]> {
     return onlyFinishLevel(await this.fetchChildEvents(child, since));
@@ -294,7 +348,7 @@ export class Anton {
 
   /** Fetch the pins currently set in a group. */
   private async fetchPins(group: GroupInfo): Promise<PinnedBlock[]> {
-    return parsePinnedBlocks(await getGroupEvents(group.groupCode));
+    return parsePinnedBlocks(await getGroupEvents(group.groupCode, this.requireParent().authToken));
   }
 
   // ---------------------------------------------------------------------------
@@ -347,7 +401,7 @@ export class Anton {
   /** Fetch fresh group info + currently pinned blocks. */
   async getGroup(opts?: { groupName?: string }) {
     const group = this.requireGroup(opts?.groupName);
-    const groupEvents = await getGroupEvents(group.groupCode);
+    const groupEvents = await getGroupEvents(group.groupCode, this.requireParent().authToken);
     const pinnedBlocks = parsePinnedBlocks(groupEvents);
     const freshGroup = parseGroupInfo(group.groupCode, groupEvents);
 

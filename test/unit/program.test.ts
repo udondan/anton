@@ -57,6 +57,7 @@ vi.mock('../../src/session-cache.js', () => ({
   isGroupInfoFresh: vi.fn(),
   writeCache: vi.fn(),
   updateGroupInfoCache: vi.fn(),
+  updateChildTokensCache: vi.fn(),
   clearCache: vi.fn(),
 }));
 vi.mock('../../src/assignments.js', () => ({
@@ -121,7 +122,7 @@ beforeEach(() => {
     stderr.push(String(chunk));
     return true;
   });
-  for (const key of ['ANTON_LOGIN_CODE', 'ANTON_LOG_ID', 'ANTON_GROUP', 'ANTON_NO_SESSION_CACHE']) {
+  for (const key of ['ANTON_LOGIN_CODE', 'ANTON_GROUP', 'ANTON_NO_SESSION_CACHE']) {
     delete process.env[key];
   }
   process.env['ANTON_LOGIN_CODE'] = 'CODE';
@@ -180,18 +181,6 @@ describe('credentials and errors', () => {
     expect(stderr.join('')).not.toContain('--no-cache');
   });
 
-  it('accepts ANTON_LOG_ID instead of a login code', async () => {
-    delete process.env['ANTON_LOGIN_CODE'];
-    process.env['ANTON_LOG_ID'] = 'L-ID';
-    expect(await main(['status'])).toBe(0);
-    expect(Anton).toHaveBeenCalledWith({
-      loginCode: undefined,
-      logId: 'L-ID',
-      groupName: undefined,
-    });
-    expect(cache.readCache).toHaveBeenCalledWith('L-ID');
-  });
-
   it('takes the group from ANTON_GROUP', async () => {
     process.env['ANTON_GROUP'] = 'EnvGroup';
     await main(['status']);
@@ -243,7 +232,7 @@ describe('session cache', () => {
     vi.mocked(cache.isGroupInfoFresh).mockReturnValue(true);
     expect(await main(['status'])).toBe(0);
     const anton = lastAnton();
-    expect(anton.connectFromCache).toHaveBeenCalledWith(SESSION, ['G-1'], GROUPS);
+    expect(anton.connectFromCache).toHaveBeenCalledWith(SESSION, ['G-1'], GROUPS, undefined);
     expect(anton.connect).not.toHaveBeenCalled();
     expect(cache.updateGroupInfoCache).not.toHaveBeenCalled();
   });
@@ -254,7 +243,12 @@ describe('session cache', () => {
     const newGroups = [{ groupCode: 'G-2' }] as unknown as GroupInfo[];
     onNextAnton((a) => a.getCacheData!.mockReturnValue({ session: SESSION, groups: newGroups }));
     expect(await main(['status'])).toBe(0);
-    expect(lastAnton().connectFromCache).toHaveBeenCalledWith(SESSION, ['G-1'], undefined);
+    expect(lastAnton().connectFromCache).toHaveBeenCalledWith(
+      SESSION,
+      ['G-1'],
+      undefined,
+      undefined,
+    );
     expect(cache.updateGroupInfoCache).toHaveBeenCalledWith(CACHED, newGroups);
   });
 
@@ -274,11 +268,43 @@ describe('session cache', () => {
     expect(lastAnton().connect).toHaveBeenCalledOnce();
   });
 
+  it('passes cached child tokens to the SDK', async () => {
+    vi.mocked(cache.readCache).mockReturnValue({ ...CACHED, childTokens: { 'L-a': 'tok-a' } });
+    vi.mocked(cache.isGroupInfoFresh).mockReturnValue(true);
+    await main(['status']);
+    expect(lastAnton().connectFromCache).toHaveBeenCalledWith(SESSION, ['G-1'], GROUPS, {
+      'L-a': 'tok-a',
+    });
+  });
+
+  it('caches the child tokens a command obtained', async () => {
+    vi.mocked(cache.readCache).mockReturnValue(CACHED);
+    vi.mocked(cache.isGroupInfoFresh).mockReturnValue(true);
+    onNextAnton((a) =>
+      a
+        .getCacheData!.mockReturnValueOnce({ session: SESSION, groups: GROUPS, childTokens: {} })
+        .mockReturnValue({ session: SESSION, groups: GROUPS, childTokens: { 'L-a': 'tok-a' } }),
+    );
+    expect(await main(['progress', 'Alice'])).toBe(0);
+    expect(cache.updateChildTokensCache).toHaveBeenCalledWith('CODE', { 'L-a': 'tok-a' });
+  });
+
+  it('does not rewrite unchanged child tokens', async () => {
+    vi.mocked(cache.readCache).mockReturnValue(CACHED);
+    vi.mocked(cache.isGroupInfoFresh).mockReturnValue(true);
+    onNextAnton((a) =>
+      a.getCacheData!.mockReturnValue({ session: SESSION, groups: GROUPS, childTokens: {} }),
+    );
+    await main(['status']);
+    expect(cache.updateChildTokensCache).not.toHaveBeenCalled();
+  });
+
   it('skips the cache with --no-cache', async () => {
     onNextAnton((a) => a.getCacheData!.mockReturnValue({ session: SESSION, groups: GROUPS }));
     await main(['--no-cache', 'status']);
     expect(cache.readCache).not.toHaveBeenCalled();
     expect(cache.writeCache).not.toHaveBeenCalled();
+    expect(cache.updateChildTokensCache).not.toHaveBeenCalled();
   });
 
   it('skips the cache with ANTON_NO_SESSION_CACHE=1', async () => {

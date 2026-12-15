@@ -103,7 +103,9 @@ async function pllsCall<T>(
 function assertOk(data: unknown): void {
   if (typeof data !== 'object' || data === null) return;
   const d = data as Record<string, unknown>;
-  if (d.status === 'error' || d.error === true || d.error === 'true') {
+  // Besides "error" the API answers e.g. "error_blocked" when it blocks an IP after many logins.
+  const failed = typeof d.status === 'string' && d.status.startsWith('error');
+  if (failed || d.error === true || d.error === 'true') {
     const msg =
       (d.message as string | undefined) ?? (d.status as string | undefined) ?? 'Unknown API error';
     throw new Error(`Anton API error: ${msg}`);
@@ -128,15 +130,6 @@ export async function loginWithCode(code: string): Promise<Session> {
   return data;
 }
 
-/**
- * Login via logId by first fetching the current login code from the events
- * logger and then calling loginWithCode.
- */
-export async function loginWithLogId(logId: string): Promise<Session> {
-  const code = await getLoginCodeFromLogId(logId);
-  return loginWithCode(code);
-}
-
 // ---------------------------------------------------------------------------
 // Events / subscribe
 // ---------------------------------------------------------------------------
@@ -144,12 +137,17 @@ export async function loginWithLogId(logId: string): Promise<Session> {
 /**
  * Fetch events for a log (user or group) from the subscribe endpoint.
  *
- * @param logId   The user's internal log ID or group code
- * @param filter  "subscribeUser" for user logs, "subscribeGroup" for groups
- * @param since   ISO date string (defaults to epoch = all events)
+ * The logger accepts a user log only with that user's own auth token, sent as
+ * `params[authToken]`: a parent's token does not open a child's log.
+ *
+ * @param logId     The user's internal log ID or group code
+ * @param authToken Auth token of the user whose log is read (or the parent's for a group)
+ * @param filter    "subscribeUser" for user logs, "subscribeGroup" for groups
+ * @param since     ISO date string (defaults to epoch = all events)
  */
 export async function getEvents(
   logId: string,
+  authToken: string,
   filter: 'subscribeUser' | 'subscribeGroup' = 'subscribeUser',
   since = '1970-01-01',
 ): Promise<AntonEvent[]> {
@@ -162,6 +160,7 @@ export async function getEvents(
         'params[filter][name]': filter,
         'params[inserted]': since,
         'params[readOnly]': 'true',
+        'params[authToken]': authToken,
         deviceLogId: DEVICE_LOG_ID,
       },
       headers: BASE_HEADERS,
@@ -172,32 +171,13 @@ export async function getEvents(
   return response.data.events ?? [];
 }
 
-/** Alias: get user events */
-export const getUserEvents = (logId: string, since?: string) =>
-  getEvents(logId, 'subscribeUser', since);
+/** Alias: get user events (needs that user's own auth token) */
+export const getUserEvents = (logId: string, authToken: string, since?: string) =>
+  getEvents(logId, authToken, 'subscribeUser', since);
 
 /** Alias: get group events */
-export const getGroupEvents = (groupCode: string, since?: string) =>
-  getEvents(groupCode, 'subscribeGroup', since);
-
-/**
- * Extract the most recent setLoginCode event value for a given logId.
- * Used by loginWithLogId.
- */
-async function getLoginCodeFromLogId(logId: string): Promise<string> {
-  const events = await getUserEvents(logId);
-  // Pick the newest setLoginCode event — events may not be ordered newest-first.
-  let latest: { value: string; created: string } | undefined;
-  for (const evt of events) {
-    if (evt.event === 'setLoginCode' && typeof evt.value === 'string') {
-      if (!latest || evt.created > latest.created) {
-        latest = { value: evt.value, created: evt.created };
-      }
-    }
-  }
-  if (latest) return latest.value;
-  throw new Error(`No setLoginCode event found for logId ${logId}`);
-}
+export const getGroupEvents = (groupCode: string, authToken: string, since?: string) =>
+  getEvents(groupCode, authToken, 'subscribeGroup', since);
 
 // ---------------------------------------------------------------------------
 // Group / Family
