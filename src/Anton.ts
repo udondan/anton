@@ -297,7 +297,8 @@ export class Anton {
   }
 
   /**
-   * Read a child's own event log with its token. Undefined when no token can be had.
+   * Read a child's own event log with its token. Undefined when no token can be had,
+   * also when the child login fails.
    * A token restored from the CLI cache may have expired: when the API rejects it,
    * the child logs in once more.
    */
@@ -307,7 +308,8 @@ export class Anton {
     since: string,
   ): Promise<AntonEvent[] | undefined> {
     const wasCached = this.childTokens.has(logId);
-    const token = await this.childToken(logId, child);
+    // Without a child login (e.g. logins blocked for a while) the timeline still works.
+    const token = await this.childToken(logId, child).catch(() => undefined);
     if (!token) return undefined;
     try {
       return await getUserEvents(logId, token, since);

@@ -667,6 +667,18 @@ describe('getProgress', () => {
     expect(c.loginWithCode).toHaveBeenCalledTimes(1);
     expect(c.loginWithCode).toHaveBeenCalledWith('ALICE-CODE');
     expect(c.getUserEvents).toHaveBeenCalledTimes(2);
+    expect(c.getUserEvents).toHaveBeenNthCalledWith(1, 'L-alice', 'alice-token', '1970-01-01');
+    expect(c.getUserEvents).toHaveBeenNthCalledWith(2, 'L-alice', 'alice-token', '1970-01-01');
+  });
+
+  it('reads the group member log when the child login fails', async () => {
+    const anton = await connected();
+    c.loginWithCode.mockRejectedValue(new Error('Anton API error: ip blocked temporary'));
+    c.getGroupMemberEvents.mockResolvedValue([]);
+
+    await anton.getProgress({ childName: 'Alice' });
+    expect(c.getUserEvents).not.toHaveBeenCalled();
+    expect(c.getGroupMemberEvents).toHaveBeenCalledWith('P-alice', 'G1', 'L-parent', 'token');
   });
 
   it('reads the group member log of a child whose login code is unknown', async () => {
