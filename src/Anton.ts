@@ -300,7 +300,7 @@ export class Anton {
    * Read a child's own event log with its token. Undefined when no token can be had,
    * also when the child login fails.
    * A token restored from the CLI cache may have expired: when the API rejects it,
-   * the child logs in once more.
+   * the child logs in once more, and without a new token the timeline is used.
    */
   private async fetchChildLog(
     logId: string,
@@ -316,9 +316,8 @@ export class Anton {
     } catch (err) {
       if (!wasCached || !(err as Error).message.includes('invalid authToken')) throw err;
       this.childTokens.delete(logId);
-      const fresh = await this.childToken(logId, child);
-      if (!fresh) throw err;
-      return getUserEvents(logId, fresh, since);
+      const fresh = await this.childToken(logId, child).catch(() => undefined);
+      return fresh ? getUserEvents(logId, fresh, since) : undefined;
     }
   }
 

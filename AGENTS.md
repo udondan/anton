@@ -109,8 +109,8 @@ format automatically.
   and return computed results. Do not add HTTP calls there.
 - A child's event log opens only with the child's own auth token. `Anton.childToken()` reads the
   child's login code from `getGroupMemberDescriptions`, logs in with it and keeps the token in
-  memory; without a code, or when the child login fails, it falls back to `getGroupMemberEvents`
-  (parent token, shorter history). Child login codes never leave the class.
+  memory; without a code, or when a child login (also a renewal) fails, it falls back to
+  `getGroupMemberEvents` (parent token, shorter history). Child login codes never leave the class.
 - Assignment IDs are UUIDs generated in `assignments.ts`; the store is a flat JSON array.
 - Block resolution (project → topic → block) lives in `plan-lookup.ts` (`resolveBlockRef`,
   `pickByIndexOrTitle`), used by `Anton.pinBlock()` and `Anton.getTopicBlocks()`.

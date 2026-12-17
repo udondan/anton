@@ -718,14 +718,23 @@ describe('getProgress', () => {
     expect(anton.getCacheData()?.childTokens).toEqual({ 'L-alice': 'alice-token' });
   });
 
-  it('throws when a rejected cached token cannot be renewed', async () => {
-    const anton = new Anton({});
-    await anton.connectFromCache(SESSION, ['G1', 'G2'], makeGroups(), { 'L-alice': 'expired' });
+  it('reads the group member log when a rejected cached token cannot be renewed', async () => {
     c.getUserEvents.mockRejectedValue(new Error('Anton API error: invalid authToken'));
-    c.getGroupMemberDescriptions.mockResolvedValue([]);
+    c.getGroupMemberEvents.mockResolvedValue([]);
 
-    await expect(anton.getProgress({ childName: 'Alice' })).rejects.toThrow('invalid authToken');
+    const noCode = new Anton({});
+    await noCode.connectFromCache(SESSION, ['G1', 'G2'], makeGroups(), { 'L-alice': 'expired' });
+    c.getGroupMemberDescriptions.mockResolvedValueOnce([]);
+    await noCode.getProgress({ childName: 'Alice' });
     expect(c.loginWithCode).not.toHaveBeenCalled();
+
+    const blocked = new Anton({});
+    await blocked.connectFromCache(SESSION, ['G1', 'G2'], makeGroups(), { 'L-alice': 'expired' });
+    c.loginWithCode.mockRejectedValueOnce(new Error('Anton API error: ip blocked temporary'));
+    await blocked.getProgress({ childName: 'Alice' });
+
+    expect(c.getGroupMemberEvents).toHaveBeenCalledTimes(2);
+    expect(c.getGroupMemberEvents).toHaveBeenCalledWith('P-alice', 'G1', 'L-parent', 'token');
   });
 
   it('does not retry other errors or a token from a fresh login', async () => {
