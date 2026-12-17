@@ -14,7 +14,7 @@
 import { existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import {
   extractGroupCodes,
@@ -79,6 +79,13 @@ async function childEventsOf(logId: string): Promise<AntonEvent[]> {
   return getUserEvents(logId, await token);
 }
 
+/** The login of global-setup: every login counts towards a CAPTCHA. */
+function sharedParentSession(): Session {
+  const session = inject('parentSession');
+  if (!session) throw new Error('global-setup did not log in');
+  return session;
+}
+
 // ---------------------------------------------------------------------------
 // Setup / teardown
 // ---------------------------------------------------------------------------
@@ -96,7 +103,7 @@ beforeAll(async () => {
   process.env['ANTON_ASSIGNMENTS_FILE'] = TEMP_ASSIGNMENTS;
 
   // ── Authenticate parent ──────────────────────────────────────────────────
-  parentSession = await loginWithCode(code);
+  parentSession = sharedParentSession();
 
   // ── Discover family group ────────────────────────────────────────────────
   // Retry up to 3 times: getUserEvents can temporarily return empty right after

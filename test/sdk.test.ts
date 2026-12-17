@@ -11,7 +11,7 @@
 import { existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { Anton } from '../src/index.js';
 
@@ -44,8 +44,11 @@ beforeAll(async () => {
   }
   process.env['ANTON_ASSIGNMENTS_FILE'] = TEMP_ASSIGNMENTS;
 
+  // Reuse the login of global-setup: every login counts towards a CAPTCHA.
+  const session = inject('parentSession');
+  if (!session) throw new Error('global-setup did not log in');
   anton = new Anton({ loginCode, groupName: process.env['ANTON_GROUP'] });
-  await anton.connect();
+  await anton.connectFromCache(session, inject('groupCodes'));
 }, 60_000);
 
 afterAll(() => {
@@ -635,7 +638,13 @@ describe('Family group (groupType === "family")', () => {
       loginCode: process.env['ANTON_LOGIN_CODE']!,
       groupName: familyGroup.groupName,
     });
-    await familyAnton.connect();
+    const cached = anton.getCacheData()!;
+    await familyAnton.connectFromCache(
+      cached.session,
+      cached.groups.map((g) => g.groupCode),
+      cached.groups,
+      cached.childTokens,
+    );
   }, 60_000);
 
   it('listChildren returns a child with logId in the family group', () => {

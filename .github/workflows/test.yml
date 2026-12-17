@@ -142,6 +142,8 @@ jobs:
         run: bun run test:coverage
         env:
           ANTON_LOGIN_CODE: ${{ secrets.ANTON_LOGIN_CODE }}
+          # Device ID of a browser profile kept for CI (unset: the built-in ID).
+          ANTON_DEVICE_ID: ${{ secrets.ANTON_DEVICE_ID }}
           ANTON_GROUP: Test
 
       # For forks the action uploads without a token instead of OIDC.
