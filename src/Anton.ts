@@ -19,6 +19,7 @@
 
 import {
   loginWithCode,
+  setDeviceLogId,
   getUserEvents,
   getGroupMemberEvents,
   getGroupEvents,
@@ -88,6 +89,13 @@ export interface AntonConfig {
    * variable (CLI / MCP layer reads it and passes it here).
    */
   groupName?: string;
+  /**
+   * Device ID sent to anton.app: the `deviceLogId` from the localStorage of
+   * anton.app in a browser (D-XXXX-XXXXXXXXXXXXXXXXXXXXXXXXXXX). anton.app counts
+   * logins per device. Defaults to ANTON_DEVICE_ID, else a built-in ID shared
+   * by all installations. It applies to all requests of the process.
+   */
+  deviceId?: string;
 }
 
 const EPOCH = '1970-01-01';
@@ -125,6 +133,7 @@ export class Anton {
 
   constructor(config: AntonConfig) {
     this.config = config;
+    if (config.deviceId) setDeviceLogId(config.deviceId);
   }
 
   /**

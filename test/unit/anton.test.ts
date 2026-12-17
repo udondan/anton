@@ -23,6 +23,7 @@ import type {
 
 vi.mock('../../src/client.js', () => ({
   loginWithCode: vi.fn(),
+  setDeviceLogId: vi.fn(),
   getUserEvents: vi.fn(),
   getGroupMemberEvents: vi.fn(),
   getGroupEvents: vi.fn(),
@@ -155,6 +156,20 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+describe('constructor', () => {
+  it('uses the configured device ID', () => {
+    expect(
+      new Anton({ loginCode: 'X', deviceId: 'D-Abcd-012345678901234567890123456' }),
+    ).toBeInstanceOf(Anton);
+    expect(c.setDeviceLogId).toHaveBeenCalledWith('D-Abcd-012345678901234567890123456');
+  });
+
+  it('keeps the device ID of the installation without one', () => {
+    expect(new Anton({ loginCode: 'X' })).toBeInstanceOf(Anton);
+    expect(c.setDeviceLogId).not.toHaveBeenCalled();
+  });
 });
 
 // ---------------------------------------------------------------------------

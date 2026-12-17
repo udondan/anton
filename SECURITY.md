@@ -19,6 +19,7 @@ or if its group or others have any access to it (use mode `0600`).
 The CLI caches the session, including the login code, the auth token and the auth tokens of the
 children, in `~/.config/anton/session.json` with mode `0600`. `ANTON_NO_SESSION_CACHE=1` turns the
 cache off.
+Every request carries a device ID: `ANTON_DEVICE_ID` (copied from a browser) or a built-in one.
 Local assignments are stored in `~/.config/anton/assignments.json` (or `ANTON_ASSIGNMENTS_FILE`),
 also with mode `0600`.
 

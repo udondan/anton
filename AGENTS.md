@@ -53,6 +53,10 @@ export ANTON_ASSIGNMENTS_FILE='/path/to/assignments.json'
 
 # Optional: turn off the CLI session cache (~/.config/anton/session.json)
 export ANTON_NO_SESSION_CACHE=1
+
+# Optional: device ID, the deviceLogId from anton.app's localStorage in a browser; CI sets it.
+# Without it all installations share a built-in ID.
+export ANTON_DEVICE_ID='D-XXXX-XXXXXXXXXXXXXXXXXXXXXXXXXXX'
 ```
 
 The same keys can be set in `~/.config/anton/config` (KEY=VALUE), which is refused when it is
@@ -72,6 +76,7 @@ src/
   plan-lookup.ts  — Pure lookups in plans: topic/block by index or title, block paths, catalogue filter
   assignments.ts  — Local JSON store at ~/.config/anton/assignments.json
   session-cache.ts— CLI-only: session + group info cache at ~/.config/anton/session.json
+  device-id.ts    — Device ID sent with requests (ANTON_DEVICE_ID or the built-in one)
   mcp.ts          — MCP server wrapping Anton class as 24 tools; createServer() builds it,
                     startMcpServer() connects it over stdio
   program.ts      — commander-based CLI as main(argv) → exit code (runs in-process in tests);
@@ -111,6 +116,13 @@ format automatically.
   child's login code from `getGroupMemberDescriptions`, logs in with it and keeps the token in
   memory; without a code, or when a child login (also a renewal) fails, it falls back to
   `getGroupMemberEvents` (parent token, shorter history). Child login codes never leave the class.
+- Every request carries a `deviceLogId`: `ANTON_DEVICE_ID`, `AntonConfig.deviceId` or the
+  built-in one. anton.app accepts only devices it knows (`error_invalid_device` for a made-up
+  ID; the web client registers its devices through events in the device log), so the ID is
+  copied from a browser. CI uses the repo secret `ANTON_DEVICE_ID`. anton.app counts logins per
+  device and answers `captcha_required` after too many; `assertOk` turns that into an error.
+  Never change the ID to get around a CAPTCHA. The live tests log in once in
+  `test/global-setup.ts` and share that session through `inject('parentSession')`.
 - Assignment IDs are UUIDs generated in `assignments.ts`; the store is a flat JSON array.
 - Block resolution (project → topic → block) lives in `plan-lookup.ts` (`resolveBlockRef`,
   `pickByIndexOrTitle`), used by `Anton.pinBlock()` and `Anton.getTopicBlocks()`.

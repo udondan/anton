@@ -21,13 +21,21 @@ import {
   parseGroupInfo,
   parsePinnedBlocks,
   pinGroupBlock,
+  setDeviceLogId,
   summariseProgress,
   unpinGroupBlock,
   type PinRequest,
 } from '../src/client.js';
+import type * as DeviceId from '../src/device-id.js';
 import type { AntonEvent } from '../src/types.js';
 
-const DEVICE_LOG_ID = 'D-YT8Q-uusgorxroQWveIBP2afCCXK3pYR';
+const DEVICE_LOG_ID = 'D-Test-abcdefghijklmnopqrstuvwxyz0';
+
+// The device ID of this installation; the real one lives in ~/.config/anton.
+vi.mock('../src/device-id.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof DeviceId>()),
+  loadDeviceId: () => DEVICE_LOG_ID,
+}));
 const SUBSCRIBE_URL = 'https://apis-db-logger-s-lb-2.anton.app/apisLogger/subscribe/';
 const CONTENT_URL = 'https://content.anton.app/files/';
 const CONTENT_HEADERS = { Accept: 'application/json', Origin: 'https://anton.app' };
@@ -93,6 +101,11 @@ describe('loginWithCode', () => {
       timeout: 30_000,
       headers: { 'Content-Type': 'application/json', Origin: 'https://anton.app' },
     });
+  });
+
+  it('explains a CAPTCHA request', async () => {
+    post.mockResolvedValue(reply({ status: 'captcha_required' }));
+    await expect(loginWithCode('X')).rejects.toThrow('anton.app asks for a CAPTCHA');
   });
 
   it('throws the API message on status "error"', async () => {
@@ -619,5 +632,24 @@ describe('summariseProgress', () => {
       starsByProject: {},
       distinctBlocksCompleted: 0,
     });
+  });
+});
+
+// Last: the requests above use the ID that loadDeviceId() gives.
+describe('setDeviceLogId', () => {
+  it('sends the given device ID with following requests', async () => {
+    const other = 'D-Abcd-012345678901234567890123456';
+    setDeviceLogId(other);
+    try {
+      post.mockResolvedValueOnce(reply({ authToken: 'T' }));
+      await loginWithCode('ABCD-1234');
+      expect(postCall()[1].deviceLogId).toBe(other);
+    } finally {
+      setDeviceLogId(DEVICE_LOG_ID);
+    }
+  });
+
+  it('rejects an ID in another format', () => {
+    expect(() => setDeviceLogId('D-123')).toThrow('deviceId must look like');
   });
 });

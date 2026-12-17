@@ -38,6 +38,11 @@
           "name": "ANTON_ASSIGNMENTS_FILE",
           "description": "Path of the local assignments file (default: ~/.config/anton/assignments.json)",
           "isRequired": false
+        },
+        {
+          "name": "ANTON_DEVICE_ID",
+          "description": "Device ID sent to anton.app: the deviceLogId from the localStorage of anton.app in a browser. Without it a built-in ID shared by all installations is used.",
+          "isRequired": false
         }
       ]
     }

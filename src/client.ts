@@ -8,6 +8,7 @@
 
 import axios, { type AxiosRequestConfig } from 'axios';
 import { latestPerLevel, projectOf } from './analysis.js';
+import { DEVICE_ID_FORMAT_HINT, isDeviceId, loadDeviceId } from './device-id.js';
 import type {
   AntonEvent,
   FinishLevelEvent,
@@ -25,8 +26,24 @@ import type {
 // Constants
 // ---------------------------------------------------------------------------
 
-/** Device log ID from the browser's localStorage — required by the subscribe API. */
-const DEVICE_LOG_ID = 'D-YT8Q-uusgorxroQWveIBP2afCCXK3pYR';
+/** Device ID sent with every request, loaded on the first one (see device-id.ts). */
+let deviceLogId: string | undefined;
+
+function currentDeviceLogId(): string {
+  deviceLogId ??= loadDeviceId();
+  return deviceLogId;
+}
+
+/**
+ * Send the given device ID with all following requests, in place of
+ * ANTON_DEVICE_ID or the built-in one.
+ */
+export function setDeviceLogId(id: string): void {
+  if (!isDeviceId(id)) {
+    throw new Error(`deviceId ${DEVICE_ID_FORMAT_HINT}`);
+  }
+  deviceLogId = id;
+}
 
 const REQUEST_TIMEOUT_MS = 30_000;
 
@@ -55,7 +72,7 @@ async function defReq<T>(
   authToken: string,
 ): Promise<T> {
   const body: Record<string, unknown> = {
-    deviceLogId: DEVICE_LOG_ID,
+    deviceLogId: currentDeviceLogId(),
     isDebug: false,
     useAuthToken: true,
     authToken,
@@ -87,7 +104,7 @@ async function pllsCall<T>(
     params,
     path: `/../server-apis-db2/apis/${apiPath}`,
     logId,
-    deviceLogId: DEVICE_LOG_ID,
+    deviceLogId: currentDeviceLogId(),
     isDebug: false,
     useAuthToken: true,
     authToken,
@@ -103,6 +120,12 @@ async function pllsCall<T>(
 function assertOk(data: unknown): void {
   if (typeof data !== 'object' || data === null) return;
   const d = data as Record<string, unknown>;
+  if (d.status === 'captcha_required') {
+    throw new Error(
+      'Anton API error: anton.app asks for a CAPTCHA before it accepts this login, ' +
+        'usually after many logins from this device or network. Wait a while and try again.',
+    );
+  }
   // Besides "error" the API answers e.g. "error_blocked" when it blocks an IP after many logins.
   const failed = typeof d.status === 'string' && d.status.startsWith('error');
   if (failed || d.error === true || d.error === 'true') {
@@ -161,7 +184,7 @@ export async function getEvents(
         'params[inserted]': since,
         'params[readOnly]': 'true',
         'params[authToken]': authToken,
-        deviceLogId: DEVICE_LOG_ID,
+        deviceLogId: currentDeviceLogId(),
       },
       headers: BASE_HEADERS,
       timeout: REQUEST_TIMEOUT_MS,
