@@ -36,7 +36,7 @@ export const GROUP_INFO_TTL_MS = 10 * 60 * 1000; // 10 minutes
 // ---------------------------------------------------------------------------
 
 export interface CacheEntry {
-  /** Credential used as cache key (loginCode or logId). */
+  /** Credential used as cache key (the parent login code). */
   credential: string;
   /** Full parent session from loginWithCode — kept until an auth error occurs. */
   session: Session;
@@ -44,6 +44,8 @@ export interface CacheEntry {
   groups: GroupInfo[];
   /** Unix timestamp (ms) when groups were last fetched. */
   groupInfoCachedAt: number;
+  /** Auth tokens of children by logId: a child's event log opens only with its own token. */
+  childTokens?: Record<string, string>;
 }
 
 // ---------------------------------------------------------------------------
@@ -109,14 +111,12 @@ export function writeCache(
   groups: GroupInfo[],
   path = defaultCachePath(),
 ): void {
+  writeEntry({ credential, session, groups, groupInfoCachedAt: Date.now() }, path);
+}
+
+function writeEntry(entry: CacheEntry, path: string): void {
   try {
     mkdirSync(dirname(path), { recursive: true });
-    const entry: CacheEntry = {
-      credential,
-      session,
-      groups,
-      groupInfoCachedAt: Date.now(),
-    };
     writeFileSync(path, JSON.stringify(entry, null, 2), { mode: 0o600 });
     chmodSync(path, 0o600); // enforce on existing files regardless of prior permissions
   } catch (err) {
@@ -133,7 +133,20 @@ export function updateGroupInfoCache(
   groups: GroupInfo[],
   path = defaultCachePath(),
 ): void {
-  writeCache(entry.credential, entry.session, groups, path);
+  writeEntry({ ...entry, groups, groupInfoCachedAt: Date.now() }, path);
+}
+
+/**
+ * Store the child tokens in the entry of the given credential, leaving the rest as it is.
+ * Does nothing when there is no entry for the credential.
+ */
+export function updateChildTokensCache(
+  credential: string,
+  childTokens: Record<string, string>,
+  path = defaultCachePath(),
+): void {
+  const entry = readCache(credential, path);
+  if (entry) writeEntry({ ...entry, childTokens }, path);
 }
 
 /** Delete the cache file. Silently ignores errors. */

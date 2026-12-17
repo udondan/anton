@@ -12,12 +12,14 @@ not in a public issue.
 parent and of the children in the parent's groups, their progress and the course catalogue, and
 sends requests only to hosts of anton.app over HTTPS.
 
-The login code (`ANTON_LOGIN_CODE`) or log ID (`ANTON_LOG_ID`) gives access to the parent account.
-They come from the environment or from `~/.config/anton/config`. `anton` refuses that file if it
-is not a regular file or if its group or others have any access to it (use mode `0600`).
+The login code (`ANTON_LOGIN_CODE`) gives access to the parent account. It comes from the
+environment or from `~/.config/anton/config`. `anton` refuses that file if it is not a regular file
+or if its group or others have any access to it (use mode `0600`).
 
-The CLI caches the session, including the login code or log ID and the auth token, in
-`~/.config/anton/session.json` with mode `0600`. `ANTON_NO_SESSION_CACHE=1` turns the cache off.
+The CLI caches the session, including the login code, the auth token and the auth tokens of the
+children, in `~/.config/anton/session.json` with mode `0600`. `ANTON_NO_SESSION_CACHE=1` turns the
+cache off.
+Every request carries a device ID: `ANTON_DEVICE_ID` (copied from a browser) or a built-in one.
 Local assignments are stored in `~/.config/anton/assignments.json` (or `ANTON_ASSIGNMENTS_FILE`),
 also with mode `0600`.
 

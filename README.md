@@ -130,13 +130,23 @@ chmod 0600 ~/.config/anton/config
 
 ### Umgebungsvariablen
 
-| Variable                 | Erforderlich             | Beschreibung                                                                |
-| ------------------------ | ------------------------ | --------------------------------------------------------------------------- |
-| `ANTON_LOGIN_CODE`       | Ja (oder `ANTON_LOG_ID`) | Der 8-stellige Eltern-Login-Code aus der Anton-App                          |
-| `ANTON_LOG_ID`           | Alternative zu obigem    | Interne Log-ID (z. B. `L-...`)                                              |
-| `ANTON_GROUP`            | Nein                     | Wählt die Standardgruppe bei mehreren Gruppen (Groß-/Kleinschreibung egal)  |
-| `ANTON_ASSIGNMENTS_FILE` | Nein                     | Pfad zur Aufgaben-JSON-Datei (Standard: `~/.config/anton/assignments.json`) |
-| `ANTON_NO_SESSION_CACHE` | Nein                     | Auf `1` setzen, um den CLI-Session-Cache zu deaktivieren                    |
+| Variable                 | Erforderlich | Beschreibung                                                                |
+| ------------------------ | ------------ | --------------------------------------------------------------------------- |
+| `ANTON_LOGIN_CODE`       | Ja           | Der 8-stellige Eltern-Login-Code aus der Anton-App                          |
+| `ANTON_GROUP`            | Nein         | Wählt die Standardgruppe bei mehreren Gruppen (Groß-/Kleinschreibung egal)  |
+| `ANTON_ASSIGNMENTS_FILE` | Nein         | Pfad zur Aufgaben-JSON-Datei (Standard: `~/.config/anton/assignments.json`) |
+| `ANTON_NO_SESSION_CACHE` | Nein         | Auf `1` setzen, um den CLI-Session-Cache zu deaktivieren                    |
+| `ANTON_DEVICE_ID`        | Nein         | Gerätekennung aus dem Browser (siehe unten)                                 |
+
+Die Login-Codes der Kinder braucht es nicht: Das Ereignisprotokoll eines Kindes öffnet anton.app
+nur mit dessen eigenem Token. Die Bibliothek liest den Code des Kindes aus den Gruppendaten der
+Eltern und meldet sich damit im Hintergrund an.
+
+anton.app zählt Anmeldungen pro Gerät und verlangt nach zu vielen ein CAPTCHA; `anton` meldet das
+als Fehler. Ohne `ANTON_DEVICE_ID` teilen sich alle Installationen eine eingebaute Gerätekennung.
+Eine eigene Kennung kommt aus dem Browser: anton.app öffnen, in den Entwicklertools unter
+_Application → Local Storage → `https://anton.app`_ den Wert von `deviceLogId` kopieren (Form
+`D-XXXX-…`) und als `ANTON_DEVICE_ID` setzen. Selbst ausgedachte Kennungen lehnt anton.app ab.
 
 ---
 
@@ -169,8 +179,6 @@ console.log(await anton.getWeeklySummary({ childName: 'Emma' }));
 
 ```ts
 const anton = new Anton({ loginCode: 'ABCD-1234' });
-// oder
-const anton = new Anton({ logId: 'L-...' });
 
 await anton.connect(); // muss vor allen anderen Methoden aufgerufen werden
 ```

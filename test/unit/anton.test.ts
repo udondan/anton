@@ -23,7 +23,7 @@ import type {
 
 vi.mock('../../src/client.js', () => ({
   loginWithCode: vi.fn(),
-  loginWithLogId: vi.fn(),
+  setDeviceLogId: vi.fn(),
   getUserEvents: vi.fn(),
   getGroupMemberEvents: vi.fn(),
   getGroupEvents: vi.fn(),
@@ -145,12 +145,31 @@ afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
 beforeEach(() => {
   vi.resetAllMocks();
+  // Alice's log opens only with her own token, from a login with the code in the descriptions.
+  c.getGroupMemberDescriptions.mockResolvedValue([
+    { publicId: 'P-alice', role: 'pupil', displayName: 'Alice', loginCode: 'ALICE-CODE' },
+  ]);
+  c.loginWithCode.mockResolvedValue({ ...SESSION, logId: 'L-alice', authToken: 'alice-token' });
   process.env['ANTON_ASSIGNMENTS_FILE'] = join(tmp, `assignments-${String(Math.random())}.json`);
 });
 
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+describe('constructor', () => {
+  it('uses the configured device ID', () => {
+    expect(
+      new Anton({ loginCode: 'X', deviceId: 'D-Abcd-012345678901234567890123456' }),
+    ).toBeInstanceOf(Anton);
+    expect(c.setDeviceLogId).toHaveBeenCalledWith('D-Abcd-012345678901234567890123456');
+  });
+
+  it('keeps the device ID of the installation without one', () => {
+    expect(new Anton({ loginCode: 'X' })).toBeInstanceOf(Anton);
+    expect(c.setDeviceLogId).not.toHaveBeenCalled();
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -178,7 +197,7 @@ describe('connect', () => {
     await anton.connect();
 
     expect(c.loginWithCode).toHaveBeenCalledTimes(1);
-    expect(c.getUserEvents).toHaveBeenCalledWith('L-parent');
+    expect(c.getUserEvents).toHaveBeenCalledWith('L-parent', 'token');
     const data = anton.getCacheData();
     expect(data?.session).toEqual(SESSION);
     const anon = data?.groups[0]?.members.find((m) => m.publicId === 'P-anon');
@@ -189,24 +208,8 @@ describe('connect', () => {
     expect(data?.groups[1]?.members[0]).toMatchObject({ displayName: 'Bob' });
   });
 
-  it('logs in with a logId', async () => {
-    c.loginWithLogId.mockResolvedValue(SESSION);
-    c.getUserEvents.mockResolvedValue([]);
-    c.extractGroupCodes.mockReturnValue(['G1']);
-    c.getGroupEvents.mockResolvedValue([]);
-    c.parseGroupInfo.mockReturnValue(makeGroups()[0] as GroupInfo);
-    c.getGroupMemberDescriptions.mockResolvedValue([]);
-
-    const anton = new Anton({ logId: 'L-parent' });
-    await anton.connect();
-    expect(c.loginWithLogId).toHaveBeenCalledWith('L-parent');
-    expect(anton.listGroups()).toHaveLength(1);
-  });
-
-  it('requires a login code or logId', async () => {
-    await expect(new Anton({}).connect()).rejects.toThrow(
-      'Anton requires either loginCode or logId in config.',
-    );
+  it('requires a login code', async () => {
+    await expect(new Anton({}).connect()).rejects.toThrow('Anton requires loginCode in config.');
   });
 
   it('retries while the user event log is still empty', async () => {
@@ -272,7 +275,7 @@ describe('connectFromCache', () => {
 
     const anton = new Anton({});
     await anton.connectFromCache(SESSION, ['G2']);
-    expect(c.getGroupEvents).toHaveBeenCalledWith('G2');
+    expect(c.getGroupEvents).toHaveBeenCalledWith('G2', 'token');
     expect(anton.getCacheData()?.groups[0]?.groupCode).toBe('G2');
   });
 
@@ -422,7 +425,7 @@ describe('getGroup', () => {
     });
 
     const group = await anton.getGroup();
-    expect(c.getGroupEvents).toHaveBeenCalledWith('G1');
+    expect(c.getGroupEvents).toHaveBeenCalledWith('G1', 'token');
     expect(group.members).toEqual([
       { publicId: 'P-alice', role: 'pupil', displayName: 'Alice', logId: 'L-alice' },
       { publicId: 'P-new', role: 'pupil' },
@@ -436,7 +439,7 @@ describe('getGroup', () => {
     c.parsePinnedBlocks.mockReturnValue([]);
     c.parseGroupInfo.mockReturnValue(makeGroups()[1] as GroupInfo);
     await anton.getGroup({ groupName: 'Class' });
-    expect(c.getGroupEvents).toHaveBeenCalledWith('G2');
+    expect(c.getGroupEvents).toHaveBeenCalledWith('G2', 'token');
   });
 });
 
@@ -462,7 +465,7 @@ describe('getGroupAssignments', () => {
     expect(byChild.map((p) => p.puid)).toEqual(['p/1', 'p/2']);
     const byWeek = await anton.getGroupAssignments({ week: '2099-01-12', groupName: 'Class' });
     expect(byWeek.map((p) => p.puid)).toEqual(['p/3']);
-    expect(c.getGroupEvents).toHaveBeenLastCalledWith('G2');
+    expect(c.getGroupEvents).toHaveBeenLastCalledWith('G2', 'token');
   });
 });
 
@@ -664,8 +667,101 @@ describe('getProgress', () => {
     c.summariseProgress.mockReturnValue('summary' as never);
 
     expect(await anton.getProgress({ childName: 'Alice' })).toBe('summary');
-    expect(c.getUserEvents).toHaveBeenCalledWith('L-alice', '1970-01-01');
+    expect(c.getUserEvents).toHaveBeenCalledWith('L-alice', 'alice-token', '1970-01-01');
     expect(c.summariseProgress).toHaveBeenCalledWith('L-alice', events);
+  });
+
+  it('logs in as the child once and reuses its token', async () => {
+    const anton = await connected();
+    c.getUserEvents.mockResolvedValue([]);
+
+    await anton.getProgress({ childName: 'Alice' });
+    await anton.getProgress({ childName: 'Alice' });
+    expect(c.getGroupMemberDescriptions).toHaveBeenCalledTimes(1);
+    expect(c.getGroupMemberDescriptions).toHaveBeenCalledWith('G1', 'L-parent', 'token');
+    expect(c.loginWithCode).toHaveBeenCalledTimes(1);
+    expect(c.loginWithCode).toHaveBeenCalledWith('ALICE-CODE');
+    expect(c.getUserEvents).toHaveBeenCalledTimes(2);
+    expect(c.getUserEvents).toHaveBeenNthCalledWith(1, 'L-alice', 'alice-token', '1970-01-01');
+    expect(c.getUserEvents).toHaveBeenNthCalledWith(2, 'L-alice', 'alice-token', '1970-01-01');
+  });
+
+  it('reads the group member log when the child login fails', async () => {
+    const anton = await connected();
+    c.loginWithCode.mockRejectedValue(new Error('Anton API error: ip blocked temporary'));
+    c.getGroupMemberEvents.mockResolvedValue([]);
+
+    await anton.getProgress({ childName: 'Alice' });
+    expect(c.getUserEvents).not.toHaveBeenCalled();
+    expect(c.getGroupMemberEvents).toHaveBeenCalledWith('P-alice', 'G1', 'L-parent', 'token');
+  });
+
+  it('reads the group member log of a child whose login code is unknown', async () => {
+    const anton = await connected();
+    c.getGroupMemberDescriptions.mockResolvedValue([
+      { publicId: 'P-alice', role: 'pupil', displayName: 'Alice' },
+    ]);
+    c.getGroupMemberEvents.mockResolvedValue([]);
+
+    await anton.getProgress({ childName: 'Alice' });
+    expect(c.loginWithCode).not.toHaveBeenCalled();
+    expect(c.getUserEvents).not.toHaveBeenCalled();
+    expect(c.getGroupMemberEvents).toHaveBeenCalledWith('P-alice', 'G1', 'L-parent', 'token');
+  });
+
+  it('uses a child token restored from the cache', async () => {
+    const anton = new Anton({});
+    await anton.connectFromCache(SESSION, ['G1', 'G2'], makeGroups(), { 'L-alice': 'cached' });
+    c.getUserEvents.mockResolvedValue([]);
+
+    await anton.getProgress({ childName: 'Alice' });
+    expect(c.loginWithCode).not.toHaveBeenCalled();
+    expect(c.getUserEvents).toHaveBeenCalledWith('L-alice', 'cached', '1970-01-01');
+    expect(anton.getCacheData()?.childTokens).toEqual({ 'L-alice': 'cached' });
+  });
+
+  it('logs in as the child again when the cached token is rejected', async () => {
+    const anton = new Anton({});
+    await anton.connectFromCache(SESSION, ['G1', 'G2'], makeGroups(), { 'L-alice': 'expired' });
+    c.getUserEvents
+      .mockRejectedValueOnce(new Error('Anton API error: invalid authToken'))
+      .mockResolvedValue([]);
+
+    await anton.getProgress({ childName: 'Alice' });
+    expect(c.loginWithCode).toHaveBeenCalledWith('ALICE-CODE');
+    expect(c.getUserEvents).toHaveBeenLastCalledWith('L-alice', 'alice-token', '1970-01-01');
+    expect(anton.getCacheData()?.childTokens).toEqual({ 'L-alice': 'alice-token' });
+  });
+
+  it('reads the group member log when a rejected cached token cannot be renewed', async () => {
+    c.getUserEvents.mockRejectedValue(new Error('Anton API error: invalid authToken'));
+    c.getGroupMemberEvents.mockResolvedValue([]);
+
+    const noCode = new Anton({});
+    await noCode.connectFromCache(SESSION, ['G1', 'G2'], makeGroups(), { 'L-alice': 'expired' });
+    c.getGroupMemberDescriptions.mockResolvedValueOnce([]);
+    await noCode.getProgress({ childName: 'Alice' });
+    expect(c.loginWithCode).not.toHaveBeenCalled();
+
+    const blocked = new Anton({});
+    await blocked.connectFromCache(SESSION, ['G1', 'G2'], makeGroups(), { 'L-alice': 'expired' });
+    c.loginWithCode.mockRejectedValueOnce(new Error('Anton API error: ip blocked temporary'));
+    await blocked.getProgress({ childName: 'Alice' });
+
+    expect(c.getGroupMemberEvents).toHaveBeenCalledTimes(2);
+    expect(c.getGroupMemberEvents).toHaveBeenCalledWith('P-alice', 'G1', 'L-parent', 'token');
+  });
+
+  it('does not retry other errors or a token from a fresh login', async () => {
+    const anton = new Anton({});
+    await anton.connectFromCache(SESSION, ['G1', 'G2'], makeGroups(), { 'L-alice': 'cached' });
+    c.getUserEvents.mockRejectedValue(new Error('network down'));
+    await expect(anton.getProgress({ childName: 'Alice' })).rejects.toThrow('network down');
+
+    const fresh = await connected();
+    c.getUserEvents.mockRejectedValue(new Error('Anton API error: invalid authToken'));
+    await expect(fresh.getProgress({ childName: 'Alice' })).rejects.toThrow('invalid authToken');
+    expect(c.loginWithCode).toHaveBeenCalledOnce();
   });
 
   it('reads the group member log of a child without logId', async () => {
@@ -702,7 +798,7 @@ describe('getEvents', () => {
     const anton = await connected();
     c.getUserEvents.mockResolvedValue(Array.from({ length: 150 }, () => event('2099-01-01')));
     expect(await anton.getEvents({ childName: 'Alice' })).toHaveLength(100);
-    expect(c.getUserEvents).toHaveBeenCalledWith('L-alice', '1970-01-01');
+    expect(c.getUserEvents).toHaveBeenCalledWith('L-alice', 'alice-token', '1970-01-01');
   });
 
   it('filters by type, sorts newest first and applies the limit', async () => {
@@ -1028,7 +1124,7 @@ describe('getActivityTimeline', () => {
     expect(await anton.getActivityTimeline({ childName: 'Alice', since: '2099-01-01' })).toBe(
       'timeline',
     );
-    expect(c.getUserEvents).toHaveBeenCalledWith('L-alice', '2099-01-01');
+    expect(c.getUserEvents).toHaveBeenCalledWith('L-alice', 'alice-token', '2099-01-01');
     expect(a.getActivityTimeline).toHaveBeenCalledWith('Alice', [], '2099-01-01');
   });
 

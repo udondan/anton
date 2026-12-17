@@ -85,7 +85,7 @@ describe('CLI meta', () => {
   it('exits non-zero and prints error when no credentials set', async () => {
     await expect(
       execFileAsync('node', [CLI, 'status'], {
-        env: { ...process.env, ANTON_LOGIN_CODE: '', ANTON_LOG_ID: '' },
+        env: { ...process.env, ANTON_LOGIN_CODE: '' },
         timeout: 5_000,
       }),
     ).rejects.toMatchObject({ code: 1 });

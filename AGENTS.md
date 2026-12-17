@@ -44,9 +44,6 @@ repository and the secret `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`).
 # Parent account (required – discovers family groups automatically)
 export ANTON_LOGIN_CODE='YOUR-CODE'
 
-# Optional: alternative to login code
-export ANTON_LOG_ID='L-...'
-
 # Optional: default group name when parent belongs to multiple groups
 # Matched case-insensitively against groupName. Falls back to the first group.
 export ANTON_GROUP='MyFamily'
@@ -56,6 +53,10 @@ export ANTON_ASSIGNMENTS_FILE='/path/to/assignments.json'
 
 # Optional: turn off the CLI session cache (~/.config/anton/session.json)
 export ANTON_NO_SESSION_CACHE=1
+
+# Optional: device ID, the deviceLogId from anton.app's localStorage in a browser; CI sets it.
+# Without it all installations share a built-in ID.
+export ANTON_DEVICE_ID='D-XXXX-XXXXXXXXXXXXXXXXXXXXXXXXXXX'
 ```
 
 The same keys can be set in `~/.config/anton/config` (KEY=VALUE), which is refused when it is
@@ -75,6 +76,7 @@ src/
   plan-lookup.ts  — Pure lookups in plans: topic/block by index or title, block paths, catalogue filter
   assignments.ts  — Local JSON store at ~/.config/anton/assignments.json
   session-cache.ts— CLI-only: session + group info cache at ~/.config/anton/session.json
+  device-id.ts    — Device ID sent with requests (ANTON_DEVICE_ID or the built-in one)
   mcp.ts          — MCP server wrapping Anton class as 24 tools; createServer() builds it,
                     startMcpServer() connects it over stdio
   program.ts      — commander-based CLI as main(argv) → exit code (runs in-process in tests);
@@ -110,6 +112,17 @@ format automatically.
   `groupInfo` state.
 - `analysis.ts`, `activity.ts`, `group-select.ts` and `plan-lookup.ts` are pure — they receive data
   and return computed results. Do not add HTTP calls there.
+- A child's event log opens only with the child's own auth token. `Anton.childToken()` reads the
+  child's login code from `getGroupMemberDescriptions`, logs in with it and keeps the token in
+  memory; without a code, or when a child login (also a renewal) fails, it falls back to
+  `getGroupMemberEvents` (parent token, shorter history). Child login codes never leave the class.
+- Every request carries a `deviceLogId`: `ANTON_DEVICE_ID`, `AntonConfig.deviceId` or the
+  built-in one. anton.app accepts only devices it knows (`error_invalid_device` for a made-up
+  ID; the web client registers its devices through events in the device log), so the ID is
+  copied from a browser. CI uses the repo secret `ANTON_DEVICE_ID`. anton.app counts logins per
+  device and answers `captcha_required` after too many; `assertOk` turns that into an error.
+  Never change the ID to get around a CAPTCHA. The live tests log in once in
+  `test/global-setup.ts` and share that session through `inject('parentSession')`.
 - Assignment IDs are UUIDs generated in `assignments.ts`; the store is a flat JSON array.
 - Block resolution (project → topic → block) lives in `plan-lookup.ts` (`resolveBlockRef`,
   `pickByIndexOrTitle`), used by `Anton.pinBlock()` and `Anton.getTopicBlocks()`.
@@ -123,7 +136,7 @@ format automatically.
 | Endpoint | Method | Purpose |
 | --- | --- | --- |
 | `https://d-apis-db.anton.app/?p=login/step1/step1` | POST | Login with code |
-| `https://apis-db-logger-s-lb-2.anton.app/apisLogger/subscribe/` | GET | Read user or group event log |
+| `https://apis-db-logger-s-lb-2.anton.app/apisLogger/subscribe/` | GET | Read user or group event log; needs `params[authToken]`, and a user log opens only with that user's own token |
 | `https://logger-lb-5.anton.app/events` | POST | Write events |
 | `https://{a-f}-apis-db.anton.app/?p=group/pinContent/create/query` | POST | Pin a block (writes a pinGroupBlock event); formerly `pinContentNext` |
 | `https://{a-f}-apis-db.anton.app/?p=group/pinContent/delete/query` | POST | Unpin by `pinCreatedAt`; formerly `pinContentNext` |

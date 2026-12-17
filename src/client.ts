@@ -8,6 +8,7 @@
 
 import axios, { type AxiosRequestConfig } from 'axios';
 import { latestPerLevel, projectOf } from './analysis.js';
+import { DEVICE_ID_FORMAT_HINT, isDeviceId, loadDeviceId } from './device-id.js';
 import type {
   AntonEvent,
   FinishLevelEvent,
@@ -25,8 +26,24 @@ import type {
 // Constants
 // ---------------------------------------------------------------------------
 
-/** Device log ID from the browser's localStorage — required by the subscribe API. */
-const DEVICE_LOG_ID = 'D-YT8Q-uusgorxroQWveIBP2afCCXK3pYR';
+/** Device ID sent with every request, loaded on the first one (see device-id.ts). */
+let deviceLogId: string | undefined;
+
+function currentDeviceLogId(): string {
+  deviceLogId ??= loadDeviceId();
+  return deviceLogId;
+}
+
+/**
+ * Send the given device ID with all following requests, in place of
+ * ANTON_DEVICE_ID or the built-in one.
+ */
+export function setDeviceLogId(id: string): void {
+  if (!isDeviceId(id)) {
+    throw new Error(`deviceId ${DEVICE_ID_FORMAT_HINT}`);
+  }
+  deviceLogId = id;
+}
 
 const REQUEST_TIMEOUT_MS = 30_000;
 
@@ -55,7 +72,7 @@ async function defReq<T>(
   authToken: string,
 ): Promise<T> {
   const body: Record<string, unknown> = {
-    deviceLogId: DEVICE_LOG_ID,
+    deviceLogId: currentDeviceLogId(),
     isDebug: false,
     useAuthToken: true,
     authToken,
@@ -87,7 +104,7 @@ async function pllsCall<T>(
     params,
     path: `/../server-apis-db2/apis/${apiPath}`,
     logId,
-    deviceLogId: DEVICE_LOG_ID,
+    deviceLogId: currentDeviceLogId(),
     isDebug: false,
     useAuthToken: true,
     authToken,
@@ -103,7 +120,15 @@ async function pllsCall<T>(
 function assertOk(data: unknown): void {
   if (typeof data !== 'object' || data === null) return;
   const d = data as Record<string, unknown>;
-  if (d.status === 'error' || d.error === true || d.error === 'true') {
+  if (d.status === 'captcha_required') {
+    throw new Error(
+      'Anton API error: anton.app asks for a CAPTCHA before it accepts this login, ' +
+        'usually after many logins from this device or network. Wait a while and try again.',
+    );
+  }
+  // Besides "error" the API answers e.g. "error_blocked" when it blocks an IP after many logins.
+  const failed = typeof d.status === 'string' && d.status.startsWith('error');
+  if (failed || d.error === true || d.error === 'true') {
     const msg =
       (d.message as string | undefined) ?? (d.status as string | undefined) ?? 'Unknown API error';
     throw new Error(`Anton API error: ${msg}`);
@@ -128,15 +153,6 @@ export async function loginWithCode(code: string): Promise<Session> {
   return data;
 }
 
-/**
- * Login via logId by first fetching the current login code from the events
- * logger and then calling loginWithCode.
- */
-export async function loginWithLogId(logId: string): Promise<Session> {
-  const code = await getLoginCodeFromLogId(logId);
-  return loginWithCode(code);
-}
-
 // ---------------------------------------------------------------------------
 // Events / subscribe
 // ---------------------------------------------------------------------------
@@ -144,12 +160,17 @@ export async function loginWithLogId(logId: string): Promise<Session> {
 /**
  * Fetch events for a log (user or group) from the subscribe endpoint.
  *
- * @param logId   The user's internal log ID or group code
- * @param filter  "subscribeUser" for user logs, "subscribeGroup" for groups
- * @param since   ISO date string (defaults to epoch = all events)
+ * The logger accepts a user log only with that user's own auth token, sent as
+ * `params[authToken]`: a parent's token does not open a child's log.
+ *
+ * @param logId     The user's internal log ID or group code
+ * @param authToken Auth token of the user whose log is read (or the parent's for a group)
+ * @param filter    "subscribeUser" for user logs, "subscribeGroup" for groups
+ * @param since     ISO date string (defaults to epoch = all events)
  */
 export async function getEvents(
   logId: string,
+  authToken: string,
   filter: 'subscribeUser' | 'subscribeGroup' = 'subscribeUser',
   since = '1970-01-01',
 ): Promise<AntonEvent[]> {
@@ -162,7 +183,8 @@ export async function getEvents(
         'params[filter][name]': filter,
         'params[inserted]': since,
         'params[readOnly]': 'true',
-        deviceLogId: DEVICE_LOG_ID,
+        'params[authToken]': authToken,
+        deviceLogId: currentDeviceLogId(),
       },
       headers: BASE_HEADERS,
       timeout: REQUEST_TIMEOUT_MS,
@@ -172,32 +194,13 @@ export async function getEvents(
   return response.data.events ?? [];
 }
 
-/** Alias: get user events */
-export const getUserEvents = (logId: string, since?: string) =>
-  getEvents(logId, 'subscribeUser', since);
+/** Alias: get user events (needs that user's own auth token) */
+export const getUserEvents = (logId: string, authToken: string, since?: string) =>
+  getEvents(logId, authToken, 'subscribeUser', since);
 
 /** Alias: get group events */
-export const getGroupEvents = (groupCode: string, since?: string) =>
-  getEvents(groupCode, 'subscribeGroup', since);
-
-/**
- * Extract the most recent setLoginCode event value for a given logId.
- * Used by loginWithLogId.
- */
-async function getLoginCodeFromLogId(logId: string): Promise<string> {
-  const events = await getUserEvents(logId);
-  // Pick the newest setLoginCode event — events may not be ordered newest-first.
-  let latest: { value: string; created: string } | undefined;
-  for (const evt of events) {
-    if (evt.event === 'setLoginCode' && typeof evt.value === 'string') {
-      if (!latest || evt.created > latest.created) {
-        latest = { value: evt.value, created: evt.created };
-      }
-    }
-  }
-  if (latest) return latest.value;
-  throw new Error(`No setLoginCode event found for logId ${logId}`);
-}
+export const getGroupEvents = (groupCode: string, authToken: string, since?: string) =>
+  getEvents(groupCode, authToken, 'subscribeGroup', since);
 
 // ---------------------------------------------------------------------------
 // Group / Family

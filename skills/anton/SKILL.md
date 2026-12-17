@@ -75,15 +75,15 @@ Lines starting with `#` are comments.
 
 ### Environment variables
 
-Set at least one of these before running any command:
+Set `ANTON_LOGIN_CODE` before running any command:
 
 | Variable                 | Required         | Purpose                                                                                                                          |
 | ------------------------ | ---------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `ANTON_LOGIN_CODE`       | one of these two | 8-character parent login code                                                                                                    |
-| `ANTON_LOG_ID`           | one of these two | Alternative: parent log ID (starts with `L-`)                                                                                    |
+| `ANTON_LOGIN_CODE`       | required         | 8-character parent login code                                                                                                    |
 | `ANTON_GROUP`            | optional         | Default group name when parent belongs to multiple groups. Matched case-insensitively. Falls back to the first group when unset. |
 | `ANTON_ASSIGNMENTS_FILE` | optional         | Path to local assignments JSON (default: `~/.config/anton/assignments.json`)                                                     |
 | `ANTON_NO_SESSION_CACHE` | optional         | Set to `1` to always bypass session cache (same as `--no-cache`)                                                                 |
+| `ANTON_DEVICE_ID`        | optional         | `deviceLogId` from the localStorage of anton.app in a browser; without it a built-in ID shared by all installations is used      |
 
 ```bash
 export ANTON_LOGIN_CODE='ABCD-1234'
@@ -825,6 +825,9 @@ anton --group "Family A" children
 - **Session cache**: The CLI caches the session at `~/.config/anton/session.json` to skip login on
   repeat calls. Group info has a 10-minute TTL and is refreshed transparently. Use `--no-cache` if
   you hit auth errors.
+- **CAPTCHA**: After many logins from one device anton.app asks for a CAPTCHA, and the CLI fails
+  with an error saying so. Wait and retry later, and avoid `--no-cache` loops. Never change
+  `ANTON_DEVICE_ID` to get around a CAPTCHA.
 - **Child names**: Commands accepting `<child>` resolve by display name (case-insensitive). Use
   `anton children` to see exact names. Child names are distinct from group names — a group may be
   named "Family" while children inside it are named "Lea" and "Luke". Always quote names containing

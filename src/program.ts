@@ -34,7 +34,6 @@
  *
  * Environment variables (override config file):
  *   ANTON_LOGIN_CODE   Parent 8-character login code (required)
- *   ANTON_LOG_ID       Alternative: parent log ID
  *   ANTON_GROUP        Default group name when parent belongs to multiple groups
  *                      (overridden by the global --group flag)
  */
@@ -54,6 +53,7 @@ import {
   clearCache,
   isGroupInfoFresh,
   readCache,
+  updateChildTokensCache,
   updateGroupInfoCache,
   writeCache,
 } from './session-cache.js';
@@ -76,16 +76,13 @@ function antonConfig(program: Command): AntonConfig {
   const groupName = program.opts<{ group?: string }>().group ?? process.env.ANTON_GROUP;
   return {
     loginCode: process.env.ANTON_LOGIN_CODE,
-    logId: process.env.ANTON_LOG_ID,
     groupName,
   };
 }
 
 function requireCredentials(config: AntonConfig): void {
-  if (!config.loginCode && !config.logId) {
-    throw new CliError(
-      'No credentials configured. Set ANTON_LOGIN_CODE=<code> or ANTON_LOG_ID=<id>.',
-    );
+  if (!config.loginCode) {
+    throw new CliError('No credentials configured. Set ANTON_LOGIN_CODE=<code>.');
   }
 }
 
@@ -115,17 +112,37 @@ async function connectAnton(program: Command, anton: Anton): Promise<void> {
   const { cache: useCache } = program.opts<{ cache: boolean }>();
   const noCache = !useCache || process.env.ANTON_NO_SESSION_CACHE === '1';
 
-  // An empty ANTON_LOGIN_CODE falls through to ANTON_LOG_ID.
-  const credential = [process.env.ANTON_LOGIN_CODE, process.env.ANTON_LOG_ID].find(Boolean);
-  const cacheKey = noCache ? undefined : credential;
+  const cacheKey = noCache ? undefined : process.env.ANTON_LOGIN_CODE;
+  if (!cacheKey) {
+    await anton.connect();
+    return;
+  }
 
-  if (cacheKey && (await tryConnectFromCache(anton, cacheKey))) return;
+  if (!(await tryConnectFromCache(anton, cacheKey))) {
+    await anton.connect();
+    // Persist the full session + group info for future invocations.
+    const data = anton.getCacheData();
+    if (data) writeCache(cacheKey, data.session, data.groups);
+  }
+  connections.set(program, { anton, cacheKey, childTokens: childTokensOf(anton) });
+}
 
-  await anton.connect();
+/**
+ * The connected Anton of a program and its child tokens right after connecting.
+ * A command can log in as a child; the new token is cached after the command.
+ */
+const connections = new WeakMap<Command, { anton: Anton; cacheKey: string; childTokens: string }>();
 
-  // Persist the full session + group info for future invocations.
-  const data = cacheKey ? anton.getCacheData() : null;
-  if (cacheKey && data) writeCache(cacheKey, data.session, data.groups);
+function childTokensOf(anton: Anton): string {
+  return JSON.stringify(anton.getCacheData()?.childTokens);
+}
+
+/** Cache the child tokens a command obtained, so the next call needs no child login. */
+function persistChildTokens(program: Command): void {
+  const connection = connections.get(program);
+  const data = connection?.anton.getCacheData();
+  if (!connection || !data || JSON.stringify(data.childTokens) === connection.childTokens) return;
+  updateChildTokensCache(connection.cacheKey, data.childTokens);
 }
 
 /**
@@ -145,6 +162,7 @@ async function tryConnectFromCache(anton: Anton, credential: string): Promise<bo
       cached.session,
       cached.groups.map((g) => g.groupCode),
       fresh ? cached.groups : undefined,
+      cached.childTokens,
     );
   } catch {
     // Session is no longer valid — clear it and fall through to full login.
@@ -179,7 +197,8 @@ export function buildProgram(): Command {
     .description("CLI for the @udondan/anton SDK — monitor children's learning on anton.app")
     .version(version)
     .option('--no-cache', 'Skip the session cache and always perform a fresh login')
-    .option('--group <name>', 'Group name to operate on (overrides ANTON_GROUP env var)');
+    .option('--group <name>', 'Group name to operate on (overrides ANTON_GROUP env var)')
+    .hook('postAction', () => persistChildTokens(program));
 
   // ── mcp ──────────────────────────────────────────────────────────────────────
 
