@@ -33,6 +33,11 @@ lists the tools and checks that a tool call reports the missing credentials. `ac
 Vulnerable dependencies don't fail pull requests: `dependency-submission.yml` submits `bun.lock`
 to GitHub's dependency graph when it changes on main, and Dependabot reports them as alerts.
 
+`claude-review.yml` reviews every push to a pull request of the repository with the Claude Code
+GitHub Action. Findings become inline comments; the summary comment ends with the line
+`Review result: ... in <sha>` that review-loop reads. It needs the Claude GitHub App on the
+repository and the secret `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`).
+
 ## Configuration
 
 ```bash
