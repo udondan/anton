@@ -826,8 +826,8 @@ anton --group "Family A" children
   repeat calls. Group info has a 10-minute TTL and is refreshed transparently. Use `--no-cache` if
   you hit auth errors.
 - **CAPTCHA**: After many logins from one device anton.app asks for a CAPTCHA, and the CLI fails
-  with an error saying so. Wait and retry later, avoid `--no-cache` loops, or set
-  `ANTON_DEVICE_ID` to the device ID of a browser.
+  with an error saying so. Wait and retry later, and avoid `--no-cache` loops. Never change
+  `ANTON_DEVICE_ID` to get around a CAPTCHA.
 - **Child names**: Commands accepting `<child>` resolve by display name (case-insensitive). Use
   `anton children` to see exact names. Child names are distinct from group names — a group may be
   named "Family" while children inside it are named "Lea" and "Luke". Always quote names containing
