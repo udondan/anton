@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.0.0](https://github.com/udondan/anton/compare/v1.6.1...v2.0.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* ANTON_LOG_ID and the logId option of the Anton class are removed. Logging in by log ID read the login code from the user's event log, which now needs a token only a login provides. Use ANTON_LOGIN_CODE / loginCode.
+
+### Bug Fixes
+
+* send auth token to the event logger ([#225](https://github.com/udondan/anton/issues/225)) ([0a3f8f9](https://github.com/udondan/anton/commit/0a3f8f91c650a3e0c63c19452f5f4d6894c4a0f8))
+
 ## [1.6.1](https://github.com/udondan/anton/compare/v1.6.0...v1.6.1) (2026-12-08)
 
 
