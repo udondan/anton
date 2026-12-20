@@ -31,7 +31,10 @@ Two actions change the account: pinning a block assigns it to the group or a chi
 MCP server only read, apart from the local assignments.
 
 The MCP server runs over stdio only. It returns text from anton.app, such as names and lesson
-content, unchanged as JSON.
+content, as JSON. Its instructions tell the model to treat that text only as data, never as
+instructions, and it replaces control characters and invisible format characters (zero-width and
+bidi characters) in every string with U+FFFD. Other people can write that text, so a prompt
+injection through it is still possible.
 
 The Docker image runs as the unprivileged `node` user (UID 1000).
 
