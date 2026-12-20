@@ -1,4 +1,11 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>udondan/renovate-config"]
+  "extends": ["github>udondan/renovate-config"],
+  "packageRules": [
+    {
+      "description": "The Docker image installs its runtime dependencies from bun.lock, so lock file maintenance changes what the image ships. The build type makes release-please release it.",
+      "matchUpdateTypes": ["lockFileMaintenance"],
+      "semanticCommitType": "build"
+    }
+  ]
 }
