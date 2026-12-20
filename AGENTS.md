@@ -140,7 +140,6 @@ format automatically.
 | --- | --- | --- |
 | `https://d-apis-db.anton.app/?p=login/step1/step1` | POST | Login with code |
 | `https://apis-db-logger-s-lb-2.anton.app/apisLogger/subscribe/` | GET | Read user or group event log; needs `params[authToken]`, and a user log opens only with that user's own token |
-| `https://logger-lb-5.anton.app/events` | POST | Write events |
 | `https://{a-f}-apis-db.anton.app/?p=group/pinContent/create/query` | POST | Pin a block (writes a pinGroupBlock event); formerly `pinContentNext` |
 | `https://{a-f}-apis-db.anton.app/?p=group/pinContent/delete/query` | POST | Unpin by `pinCreatedAt`; formerly `pinContentNext` |
 | `https://content.anton.app/files/?fileId=list/plans` | GET | All 285 courses |
