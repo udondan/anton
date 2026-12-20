@@ -93,7 +93,8 @@ them only with an account and a group meant for testing, and select the group wi
 ANTON_LOGIN_CODE=YOUR-CODE ANTON_GROUP=Test mise run test
 ```
 
-The CLI tests log in once per command, about 30 times in a row.
+The CLI tests run with a temporary home directory, so they don't touch your
+`~/.config/anton`. They start from the session of the global login and don't log in themselves.
 
 In CI, all runs share one test account. The `Queue` job of the Test workflow (boarding-gate) lets
 one run use it at a time. The tests also run every Friday, to notice changes of the API. Pull

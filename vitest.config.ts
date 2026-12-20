@@ -1,11 +1,8 @@
 import { defineConfig } from 'vitest/config';
 import { BaseSequencer, type WorkspaceSpec } from 'vitest/node';
 
-// Run files with the fewest logins first so CLI (29 fresh logins) runs last.
-// The CLI test makes 29 separate process spawns each of which calls loginWithCode,
-// which exhausts the API's eventual-consistency window for getUserEvents.  Running
-// CLI last means the other tests (one shared connection each) finish before the
-// burst happens.
+// Run the CLI tests last. They spawn about 30 CLI processes in a row, so the
+// other tests finish before that burst of requests happens.
 const FILE_ORDER = ['sdk.test', 'integration.test', 'mcp.test', 'cli.test'];
 
 class TestSequencer extends BaseSequencer {

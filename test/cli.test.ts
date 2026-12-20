@@ -10,11 +10,14 @@
  */
 
 import { execFile } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+
+import type { CacheEntry } from '../src/session-cache.js';
+import type { GroupInfo } from '../src/types.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -28,11 +31,33 @@ const CLI = resolve(import.meta.dirname, '../dist/cli.js');
 const tmpDir = mkdtempSync(join(tmpdir(), 'anton-cli-test-'));
 afterAll(() => rmSync(tmpDir, { recursive: true, force: true }));
 
+// HOME points to the temp directory, so the CLI neither reads the real
+// ~/.config/anton/config nor touches the real session cache.
 const ENV = {
   ...process.env,
+  HOME: tmpDir,
+  USERPROFILE: tmpDir,
   ANTON_LOGIN_CODE: process.env['ANTON_LOGIN_CODE'] ?? '',
   ANTON_ASSIGNMENTS_FILE: join(tmpDir, 'assignments.json'),
 };
+
+// Seed the temp session cache with the session of the global login, so the CLI
+// calls don't log in themselves (anton.app asks for a CAPTCHA after too many
+// logins per device). The groups are stubs with only their codes, marked as
+// stale, so the first CLI call fetches them with the cached session.
+const parentSession = inject('parentSession');
+const groupCodes = inject('groupCodes');
+if (parentSession && ENV.ANTON_LOGIN_CODE && groupCodes.length > 0) {
+  const seed: CacheEntry = {
+    credential: ENV.ANTON_LOGIN_CODE,
+    session: parentSession,
+    groups: groupCodes.map((groupCode) => ({ groupCode }) as GroupInfo),
+    groupInfoCachedAt: 1,
+  };
+  const cacheDir = join(tmpDir, '.config', 'anton');
+  mkdirSync(cacheDir, { recursive: true });
+  writeFileSync(join(cacheDir, 'session.json'), JSON.stringify(seed), { mode: 0o600 });
+}
 
 // ---------------------------------------------------------------------------
 // Helper: run a CLI command, return parsed JSON stdout
@@ -71,21 +96,24 @@ function requireCredentials(): void {
 
 describe('CLI meta', () => {
   it('--help exits 0 and prints usage', async () => {
-    const { stdout } = await execFileAsync('node', [CLI, '--help'], { timeout: 5_000 });
+    const { stdout } = await execFileAsync('node', [CLI, '--help'], { env: ENV, timeout: 5_000 });
     expect(stdout).toContain('Usage: anton');
     expect(stdout).toContain('mcp');
     expect(stdout).toContain('status');
   });
 
   it('--version exits 0 and prints a version string', async () => {
-    const { stdout } = await execFileAsync('node', [CLI, '--version'], { timeout: 5_000 });
+    const { stdout } = await execFileAsync('node', [CLI, '--version'], {
+      env: ENV,
+      timeout: 5_000,
+    });
     expect(stdout.trim()).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
   it('exits non-zero and prints error when no credentials set', async () => {
     await expect(
       execFileAsync('node', [CLI, 'status'], {
-        env: { ...process.env, ANTON_LOGIN_CODE: '' },
+        env: { ...ENV, ANTON_LOGIN_CODE: '' },
         timeout: 5_000,
       }),
     ).rejects.toMatchObject({ code: 1 });
