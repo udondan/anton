@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.0.1](https://github.com/udondan/anton/compare/v2.0.0...v2.0.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* mark text from anton.app in MCP results as untrusted data ([#244](https://github.com/udondan/anton/issues/244)) ([971ab5e](https://github.com/udondan/anton/commit/971ab5e5cb6691bb6bbd60090ba32ecfb59e3409))
+
+
+### Dependencies
+
+* **deps:** update dependency @modelcontextprotocol/sdk to v1.32.3 ([#239](https://github.com/udondan/anton/issues/239)) ([a3588a5](https://github.com/udondan/anton/commit/a3588a5ecbf2991a7b963722ebb6300c0436737d))
+
 ## [2.0.0](https://github.com/udondan/anton/compare/v1.6.1...v2.0.0) (2026-12-20)
 
 
