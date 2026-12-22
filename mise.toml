@@ -3,7 +3,7 @@
 # install them with jdx/mise-action. Node stays on the same major as the Docker
 # base image, Bun on the version of the Bun image in the Dockerfile.
 node = "26"
-bun = "1.4.5"
+bun = "1.5.0"
 # Linters for the actions job in test.yml, which installs only these.
 actionlint = "1.7.12"
 # The runner's own shellcheck is older and reports differently. actionlint runs it over every `run:` block.
