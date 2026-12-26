@@ -1,45 +1,115 @@
 ---
 name: Publish
 
+# Started when release-please creates a release. Publishes the npm package, the
+# Docker image and its description on Docker Hub, and the entry in the MCP
+# Registry.
+#
+# A run can be started by hand for an existing tag (input "tag"), with the
+# workflow of main: it finishes a release whose run failed. A re-run of the
+# release event uses the workflow of the tag, so a fix on main only reaches an
+# older release this way. Every job skips what is published already: the npm
+# version, the image and its signature on Docker Hub, and the version in the
+# MCP Registry.
+
 on:
-  workflow_dispatch:
   release:
     types: [created]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the release to finish, e.g. v1.2.3
+        required: true
+        type: string
+
+permissions: {}
+
+env:
+  TAG: ${{ inputs.tag || github.event.release.tag_name }}
 
 jobs:
+  # Every other job needs this one, so a wrong tag stops the run before
+  # anything is published.
+  tag:
+    name: Check the tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$TAG is not a release tag."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent
+          echo "version=${TAG#v}" >>"$GITHUB_OUTPUT"
+
   publish:
+    name: npm
+    needs: tag
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
+    env:
+      VERSION: ${{ needs.tag.outputs.version }}
     steps:
+      # npm versions are immutable. A repeated run leaves a published one as it is.
+      - name: Look for the version on npm
+        id: existing
+        run: |
+          if curl --fail --silent --location --output /dev/null "https://registry.npmjs.org/@udondan%2fanton/$VERSION"; then
+            echo "::notice::@udondan/anton@$VERSION is on npm already, the publish is skipped."
+            echo "published=true" >>"$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v7
+        if: steps.existing.outputs.published != 'true'
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
 
       # No cache: a poisoned cache must not reach the published package.
       # Trusted publishing (OIDC) needs no registry-url or token.
       - name: Set up Node.js and Bun
+        if: steps.existing.outputs.published != 'true'
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install_args: node bun # versions from mise.toml
           cache: false
 
       - name: Install dependencies
+        if: steps.existing.outputs.published != 'true'
         run: bun install --frozen-lockfile
 
       - name: Build
+        if: steps.existing.outputs.published != 'true'
         run: bun run build
 
+      - name: Check the version
+        if: steps.existing.outputs.published != 'true'
+        run: |
+          package_version=$(jq -r .version package.json)
+          if [[ $package_version != "$VERSION" ]]; then
+            echo "::error::package.json has version $package_version, the release is $VERSION"
+            exit 1
+          fi
+
       - name: Publish
+        if: steps.existing.outputs.published != 'true'
         run: npm publish --access public --provenance
 
   # Docker Hub has no OIDC for personal accounts, so this uses an access
-  # token, stored only in the environment `docker-hub`. Only releases have a
-  # version tag to derive the image tags from.
+  # token, stored only in the environment `docker-hub`.
   docker:
     name: Publish to Docker Hub
-    if: github.event_name == 'release'
+    needs: tag
     runs-on: ubuntu-latest
     environment:
       name: docker-hub
@@ -47,26 +117,9 @@ jobs:
     permissions:
       contents: read
       id-token: write # keyless cosign signature
+    env:
+      VERSION: ${{ needs.tag.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      # The image takes the compiled dist/, it doesn't compile TypeScript itself.
-      - name: Set up Node.js and Bun
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          install_args: node bun # versions from mise.toml
-          cache: false
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Build
-        run: bun run build
-
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -74,17 +127,77 @@ jobs:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # Release tag v1.2.3 → 1.2.3, 1.2, 1 and latest.
+      # Version tags on Docker Hub are immutable. When a run is repeated after
+      # the push, the image is taken as it is and only signed if it isn't yet.
+      - name: Look for the image on Docker Hub
+        id: existing
+        run: |
+          if manifest=$(docker buildx imagetools inspect "udondan/anton:$VERSION" --format '{{json .Manifest}}' 2>/dev/null); then
+            digest=$(jq -r .digest <<<"$manifest")
+            echo "::notice::udondan/anton:$VERSION exists already ($digest), the push is skipped."
+            echo "digest=$digest" >>"$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.existing.outputs.digest == ''
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+
+      # The image takes the compiled dist/, it doesn't compile TypeScript itself.
+      - name: Set up Node.js and Bun
+        if: steps.existing.outputs.digest == ''
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: node bun # versions from mise.toml
+          cache: false
+
+      - name: Install dependencies
+        if: steps.existing.outputs.digest == ''
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        if: steps.existing.outputs.digest == ''
+        run: bun run build
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        if: steps.existing.outputs.digest == ''
+
+      # A run started by hand for an older release must not move latest, 1
+      # and 1.2 back to it.
+      - name: Check whether the release is the latest
+        id: rolling
+        if: steps.existing.outputs.digest == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [[ $EVENT == release || $latest == "$TAG" ]]; then
+            echo "enabled=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "::notice::$TAG is not the latest release ($latest), only the tag $VERSION is pushed."
+            echo "enabled=false" >>"$GITHUB_OUTPUT"
+          fi
+
+      # Tag v1.2.3 → 1.2.3, 1.2, 1 and latest, from the tag, not from the ref
+      # of the run: started by hand, the run is on main.
       - id: meta
+        if: steps.existing.outputs.digest == ''
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
+          # Labels from the checkout, which is the tag also when started by hand.
+          context: git
           images: udondan/anton
+          flavor: latest=false
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
+            type=semver,pattern={{version}},value=${{ env.TAG }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }},enable=${{ steps.rolling.outputs.enabled }}
+            type=semver,pattern={{major}},value=${{ env.TAG }},enable=${{ steps.rolling.outputs.enabled }}
+            type=raw,value=latest,enable=${{ steps.rolling.outputs.enabled }}
 
       - id: push
+        if: steps.existing.outputs.digest == ''
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -95,67 +208,131 @@ jobs:
           provenance: mode=max
           sbom: true
 
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
       # Keyless: the signature names this workflow as signer, via GitHub OIDC
-      # and the public Sigstore log. Signing the digest covers all tags.
+      # and the public Sigstore log. Signing the digest covers all tags. An
+      # image that is signed already keeps its signature.
       - name: Sign the image
         env:
-          DIGEST: ${{ steps.push.outputs.digest }}
-        run: cosign sign --yes "udondan/anton@${DIGEST}"
+          DIGEST: ${{ steps.existing.outputs.digest || steps.push.outputs.digest }}
+          # The signers SECURITY.md accepts: this workflow from a release tag,
+          # or from main when started by hand.
+          IDENTITY: ^https://github\.com/udondan/anton/\.github/workflows/publish\.yml@refs/(tags/v|heads/main$)
+        run: |
+          if cosign verify "udondan/anton@${DIGEST}" \
+            --certificate-identity-regexp "$IDENTITY" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null 2>&1; then
+            echo "::notice::udondan/anton@${DIGEST} is signed already."
+            exit 0
+          fi
+          cosign sign --yes "udondan/anton@${DIGEST}"
+
+  # The README is in German and larger than the 25,000 bytes Docker Hub
+  # allows, so the page has its own file. Needs a token with the Read, Write,
+  # Delete scope. The page comes from the ref of the run: the tag of a
+  # release, or main when started by hand, which also sets it for a tag from
+  # before the page.
+  docker-description:
+    name: Docker Hub description
+    needs: docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: docker-hub
+      url: https://hub.docker.com/r/udondan/anton
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: udondan/anton
+          short-description: "Unofficial CLI and MCP server for parents: children's learning progress and lessons on anton.app"
+          readme-filepath: ./DOCKERHUB.md
 
   # Lists the server in the MCP Registry as io.github.udondan/anton. The
   # registry checks mcpName in the package.json of the npm package, so this
   # runs only after the package is published.
   mcp-registry:
-    needs: publish
-    if: github.event_name == 'release'
+    name: MCP Registry
+    needs:
+      - tag
+      - publish
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write # login to the MCP Registry via OIDC
     env:
       MCP_PUBLISHER_VERSION: v1.8.16
+      VERSION: ${{ needs.tag.outputs.version }}
     steps:
+      # Versions in the MCP Registry are immutable. A repeated run leaves a
+      # listed one as it is.
+      - name: Look for the version in the MCP Registry
+        id: existing
+        run: |
+          url="https://registry.modelcontextprotocol.io/v0/servers/io.github.udondan%2Fanton/versions/$VERSION"
+          status=$(curl --silent --location --output /dev/null --write-out '%{http_code}' "$url")
+          case $status in
+            200)
+              echo "::notice::io.github.udondan/anton $VERSION is in the MCP Registry already, the publish is skipped."
+              echo "published=true" >>"$GITHUB_OUTPUT"
+              ;;
+            404) ;;
+            *)
+              echo "::error::The MCP Registry answered $status for $url"
+              exit 1
+              ;;
+          esac
+
       - uses: actions/checkout@v7
+        if: steps.existing.outputs.published != 'true'
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
 
       # release-please updates the versions in server.json with every release.
       - name: Check version
-        env:
-          TAG: ${{ github.event.release.tag_name }}
+        if: steps.existing.outputs.published != 'true'
         run: |
           version=$(jq -r .version server.json)
           package_version=$(jq -r '.packages[0].version' server.json)
-          if [[ "$version" != "${TAG#v}" || "$package_version" != "${TAG#v}" ]]; then
-            echo "::error::server.json has version $version (package $package_version), the release is $TAG"
+          if [[ "$version" != "$VERSION" || "$package_version" != "$VERSION" ]]; then
+            echo "::error::server.json has version $version (package $package_version), the release is $VERSION"
             exit 1
           fi
 
       # npm can take minutes to serve a new version, and the registry rejects
       # a version it cannot find yet. Wait until npm serves it with mcpName.
       - name: Wait for the npm package
-        env:
-          TAG: ${{ github.event.release.tag_name }}
+        if: steps.existing.outputs.published != 'true'
         run: |
           set -euo pipefail
           name=$(jq -r .name server.json)
           package=$(jq -r '.packages[0].identifier' server.json)
-          version=${TAG#v}
-          url="https://registry.npmjs.org/$(jq -rn --arg p "$package" '$p | @uri')/$version"
+          url="https://registry.npmjs.org/$(jq -rn --arg p "$package" '$p | @uri')/$VERSION"
           for _ in $(seq 30); do
             if [[ "$(curl --fail --silent --location "$url" | jq -r .mcpName 2>/dev/null)" == "$name" ]]; then
-              echo "$package@$version is on npm"
+              echo "$package@$VERSION is on npm"
               exit 0
             fi
             sleep 30
           done
-          echo "::error::$package@$version with mcpName $name did not appear on npm within 15 minutes"
+          echo "::error::$package@$VERSION with mcpName $name did not appear on npm within 15 minutes"
           exit 1
 
       - name: Install cosign
+        if: steps.existing.outputs.published != 'true'
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Download and verify mcp-publisher
+        if: steps.existing.outputs.published != 'true'
         run: |
           set -euo pipefail
           os="$(uname -s | tr '[:upper:]' '[:lower:]')"
@@ -174,7 +351,9 @@ jobs:
           rm -f "$archive" "$archive.sigstore.json"
 
       - name: Log in to the MCP Registry
+        if: steps.existing.outputs.published != 'true'
         run: ./mcp-publisher login github-oidc
 
       - name: Publish to the MCP Registry
+        if: steps.existing.outputs.published != 'true'
         run: ./mcp-publisher publish

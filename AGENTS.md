@@ -21,7 +21,9 @@ The Docker image runs as the `node` user (UID 1000); its `~/.config/anton` (conf
 cache, local assignments) is `/home/node/.config/anton`, where users mount a volume. The publish
 workflow pushes it for amd64 and arm64 with the tags `x.y.z`, `x.y`, `x` and `latest`, using an
 access token from the GitHub environment `docker-hub` (`DOCKERHUB_USERNAME` variable,
-`DOCKERHUB_TOKEN` secret).
+`DOCKERHUB_TOKEN` secret). The token needs the Read, Write, Delete scope, for the description
+step. Started by hand with the input `tag`, the publish workflow finishes a release whose run
+failed and skips what is published already (npm version, image, signature, MCP Registry version).
 
 The workflows install Node.js and Bun with `jdx/mise-action` from `mise.toml` (tool cache on in
 `test.yml`, off in `publish.yml`). Every job in `test.yml` except `required` waits for the `Queue`
@@ -37,6 +39,15 @@ to GitHub's dependency graph when it changes on main, and Dependabot reports the
 GitHub Action. Findings become inline comments; the summary comment ends with the line
 `Review result: ... in <sha>` that review-loop reads. It needs the Claude GitHub App on the
 repository and the secret `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`).
+
+## Documentation
+
+- When a change touches what the docs describe, update every document that describes it in the
+  same change: README.md, SECURITY.md, skills/anton/SKILL.md, DOCKERHUB.md, server.json and
+  docker-mcp.yml (see CONTRIBUTING.md).
+- DOCKERHUB.md is the page on Docker Hub, set by the publish workflow on every release. Keep its
+  quick start, environment variables, MCP tools, CLI commands and tags in step with the README.
+  Docker Hub takes at most 25,000 bytes, and every link must be an absolute URL.
 
 ## Configuration
 

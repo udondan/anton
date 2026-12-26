@@ -43,10 +43,10 @@ The Docker image runs as the unprivileged `node` user (UID 1000).
 The npm package is published with provenance, which `npm audit signatures` checks.
 
 The Docker image `udondan/anton` is signed with cosign, keyless through GitHub OIDC by the Publish
-workflow:
+workflow, from a release tag or, when a failed release was finished by hand, from main:
 
 ```sh
 cosign verify udondan/anton:latest \
-  --certificate-identity-regexp '^https://github\.com/udondan/anton/\.github/workflows/publish\.yml@refs/tags/v' \
+  --certificate-identity-regexp '^https://github\.com/udondan/anton/\.github/workflows/publish\.yml@refs/(tags/v|heads/main$)' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
