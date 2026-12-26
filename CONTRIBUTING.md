@@ -133,10 +133,13 @@ of children and of the group. `scripts/prepare-evals.sh` puts real names in for 
 
 ## Documentation
 
-Keep these in step with the code:
+Keep these in step with the code, in the same change as the code:
 
 - `README.md`: SDK methods, CLI commands and options, MCP tools, configuration.
+- `SECURITY.md`: what is read and changed, where credentials and data are stored.
 - `skills/anton/SKILL.md`: the CLI commands and how to use them.
+- `DOCKERHUB.md`: the page of the image on Docker Hub (quick start, environment variables, MCP
+  tools, CLI commands, tags). At most 25,000 bytes, and every link must be an absolute URL.
 - `server.json` and `docker-mcp.yml`: the MCP server's entries for the MCP Registry and the
   Docker MCP Toolkit.
 
@@ -161,5 +164,8 @@ conventional commit too. The Conventional PR Title workflow checks it.
 
 [release-please](https://github.com/googleapis/release-please) opens a release pull request from
 the commits on `main` and keeps the versions in `server.json` in step. A release publishes the npm
-package with provenance, the Docker image `udondan/anton` (signed with cosign) and the entry in
-the MCP Registry.
+package with provenance, the Docker image `udondan/anton` (signed with cosign) with its
+description from `DOCKERHUB.md`, and the entry in the MCP Registry.
+
+If a publish run fails, start the Publish workflow by hand on main with the tag of the release
+(`gh workflow run publish.yml -f tag=v1.2.3`). It skips everything that is published already.
