@@ -163,6 +163,23 @@ jobs:
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         if: steps.existing.outputs.digest == ''
 
+      # A run started by hand for an older release must not move latest, 1
+      # and 1.2 back to it.
+      - name: Check whether the release is the latest
+        id: rolling
+        if: steps.existing.outputs.digest == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [[ $EVENT == release || $latest == "$TAG" ]]; then
+            echo "enabled=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "::notice::$TAG is not the latest release ($latest), only the tag $VERSION is pushed."
+            echo "enabled=false" >>"$GITHUB_OUTPUT"
+          fi
+
       # Tag v1.2.3 → 1.2.3, 1.2, 1 and latest, from the tag, not from the ref
       # of the run: started by hand, the run is on main.
       - id: meta
@@ -175,9 +192,9 @@ jobs:
           flavor: latest=false
           tags: |
             type=semver,pattern={{version}},value=${{ env.TAG }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }}
-            type=semver,pattern={{major}},value=${{ env.TAG }}
-            type=raw,value=latest
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }},enable=${{ steps.rolling.outputs.enabled }}
+            type=semver,pattern={{major}},value=${{ env.TAG }},enable=${{ steps.rolling.outputs.enabled }}
+            type=raw,value=latest,enable=${{ steps.rolling.outputs.enabled }}
 
       - id: push
         if: steps.existing.outputs.digest == ''
@@ -199,9 +216,12 @@ jobs:
       - name: Sign the image
         env:
           DIGEST: ${{ steps.existing.outputs.digest || steps.push.outputs.digest }}
+          # The signers SECURITY.md accepts: this workflow from a release tag,
+          # or from main when started by hand.
+          IDENTITY: ^https://github\.com/udondan/anton/\.github/workflows/publish\.yml@refs/(tags/v|heads/main$)
         run: |
           if cosign verify "udondan/anton@${DIGEST}" \
-            --certificate-identity-regexp '^https://github.com/udondan/anton/' \
+            --certificate-identity-regexp "$IDENTITY" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null 2>&1; then
             echo "::notice::udondan/anton@${DIGEST} is signed already."
             exit 0

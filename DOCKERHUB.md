@@ -147,7 +147,7 @@ user `node` (UID 1000), come with SBOM and provenance attestations, and are sign
 
 ```sh
 cosign verify udondan/anton \
-  --certificate-identity-regexp '^https://github.com/udondan/anton/' \
+  --certificate-identity-regexp '^https://github\.com/udondan/anton/\.github/workflows/publish\.yml@refs/(tags/v|heads/main$)' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
